@@ -1,0 +1,1262 @@
+{
+  "timestamp": "2026-12-07T02:24:08-0500",
+  "benchmark": "livecodebench/code_generation_lite",
+  "version": "v5_v6",
+  "dataset_revision": "0fe84c3912ea0c4d4a78037083943e8f0c4dd505",
+  "base_url": "http://127.0.0.1:8099/v1",
+  "model_id": "qwen4-35b-a3b-uncensored-q8_0-dflash2-z420",
+  "temperature": 0.6,
+  "think_temperature": 0.6,
+  "top_p": 0.95,
+  "top_k": 20,
+  "presence_penalty": 1.0,
+  "penalty_last_n": 4096,
+  "reasoning_effort": "auto",
+  "max_tokens": 40960,
+  "max_retries": 2,
+  "limit": 30,
+  "max_wall_s": 5700.0,
+  "completed_count": 30,
+  "pass_at_1_count": 22,
+  "pass_at_1_pct": 73.3,
+  "pass_after_repair_1_count": 26,
+  "pass_after_repair_1_pct": 86.7,
+  "pass_after_repair_2_count": 27,
+  "pass_after_repair_2_pct": 90.0,
+  "by_difficulty": {
+    "easy": {
+      "total": 10,
+      "pass_at_1": 9,
+      "pass_after_repair_1": 10,
+      "pass_after_repair_2": 10
+    },
+    "medium": {
+      "total": 10,
+      "pass_at_1": 9,
+      "pass_after_repair_1": 10,
+      "pass_after_repair_2": 10
+    },
+    "hard": {
+      "total": 10,
+      "pass_at_1": 4,
+      "pass_after_repair_1": 6,
+      "pass_after_repair_2": 7
+    }
+  },
+  "median_first_tg_tps": 145.4,
+  "median_attempt_tg_tps": 133.7,
+  "median_pp_tps": 1046.9,
+  "total_wall_s": 4964.66,
+  "stopped_early_reason": null,
+  "edac_ce_delta": 0,
+  "hw_before": {
+    "gpus": [
+      {
+        "index": 0,
+        "name": "Quadro P6000",
+        "vram_used_mib": 21015.0,
+        "vram_free_mib": 3423.0,
+        "temp_c": 59.0,
+        "power_w": 20.71
+      },
+      {
+        "index": 1,
+        "name": "Quadro P6000",
+        "vram_used_mib": 21860.0,
+        "vram_free_mib": 2576.0,
+        "temp_c": 61.0,
+        "power_w": 24.09
+      }
+    ],
+    "cpu_pkg_c": 42.0,
+    "edac_ce": 0
+  },
+  "hw_after": {
+    "gpus": [
+      {
+        "index": 0,
+        "name": "Quadro P6000",
+        "vram_used_mib": 21015.0,
+        "vram_free_mib": 3423.0,
+        "temp_c": 75.0,
+        "power_w": 79.85
+      },
+      {
+        "index": 1,
+        "name": "Quadro P6000",
+        "vram_used_mib": 21853.0,
+        "vram_free_mib": 2583.0,
+        "temp_c": 73.0,
+        "power_w": 80.43
+      }
+    ],
+    "cpu_pkg_c": 43.0,
+    "edac_ce": 0
+  },
+  "problems": [
+    {
+      "idx": 1,
+      "question_id": "abc388_b",
+      "question_title": "Heavy Snake",
+      "difficulty": "easy",
+      "contest_date": "2025-01-11 00:00:00",
+      "fn_name": null,
+      "num_tests": 42,
+      "passed": true,
+      "pass_at_1": true,
+      "pass_after_repair_1": true,
+      "pass_after_repair_2": true,
+      "attempts_used": 1,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": true,
+          "meta": {},
+          "finish_reason": "stop",
+          "prompt_tokens": 559,
+          "completion_tokens": 164,
+          "pp_tps": 939.0,
+          "tg_tps": 184.6,
+          "wall_s": 1.489
+        }
+      ],
+      "total_tokens": 164,
+      "total_wall_s": 1.489,
+      "first_tg_tps": 184.6
+    },
+    {
+      "idx": 2,
+      "question_id": "3791",
+      "question_title": "fruits-into-baskets-iii",
+      "difficulty": "medium",
+      "contest_date": "2025-03-08 18:30:00",
+      "fn_name": "numOfUnplacedFruits",
+      "num_tests": 42,
+      "passed": true,
+      "pass_at_1": true,
+      "pass_after_repair_1": true,
+      "pass_after_repair_2": true,
+      "attempts_used": 1,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": true,
+          "meta": {},
+          "finish_reason": "stop",
+          "prompt_tokens": 551,
+          "completion_tokens": 1427,
+          "pp_tps": 1018.9,
+          "tg_tps": 160.3,
+          "wall_s": 9.447
+        }
+      ],
+      "total_tokens": 1427,
+      "total_wall_s": 9.447,
+      "first_tg_tps": 160.3
+    },
+    {
+      "idx": 3,
+      "question_id": "abc389_e",
+      "question_title": "Square Price",
+      "difficulty": "hard",
+      "contest_date": "2025-01-18 00:00:00",
+      "fn_name": null,
+      "num_tests": 42,
+      "passed": true,
+      "pass_at_1": false,
+      "pass_after_repair_1": false,
+      "pass_after_repair_2": true,
+      "attempts_used": 3,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": false,
+          "meta": {
+            "error": "ValueError('operands could not be broadcast together with shapes (3,) (2,) ')",
+            "error_code": -4,
+            "error_message": "Runtime Error",
+            "inputs": "10 1000\n2 15 6 5 12 1 7 9 17 2",
+            "expected": "53"
+          },
+          "finish_reason": "stop",
+          "prompt_tokens": 476,
+          "completion_tokens": 32714,
+          "pp_tps": 17.5,
+          "tg_tps": 122.9,
+          "wall_s": 293.264
+        },
+        {
+          "attempt": 1,
+          "seed": 43,
+          "passed": false,
+          "meta": {
+            "output": "364\n",
+            "inputs": "1 528102\n479",
+            "expected": "33\n",
+            "error_code": -2,
+            "error_message": "Wrong answer at output_line_idx=0: 364 != 33"
+          },
+          "finish_reason": "stop",
+          "prompt_tokens": 1090,
+          "completion_tokens": 17300,
+          "pp_tps": 1196.2,
+          "tg_tps": 120.8,
+          "wall_s": 144.084
+        },
+        {
+          "attempt": 2,
+          "seed": 44,
+          "passed": true,
+          "meta": {},
+          "finish_reason": "stop",
+          "prompt_tokens": 1148,
+          "completion_tokens": 22079,
+          "pp_tps": 1171.9,
+          "tg_tps": 125.5,
+          "wall_s": 176.939
+        }
+      ],
+      "total_tokens": 72093,
+      "total_wall_s": 614.287,
+      "first_tg_tps": 122.9
+    },
+    {
+      "idx": 4,
+      "question_id": "abc386_b",
+      "question_title": "Calculator",
+      "difficulty": "easy",
+      "contest_date": "2024-12-28 00:00:00",
+      "fn_name": null,
+      "num_tests": 43,
+      "passed": true,
+      "pass_at_1": true,
+      "pass_after_repair_1": true,
+      "pass_after_repair_2": true,
+      "attempts_used": 1,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": true,
+          "meta": {},
+          "finish_reason": "stop",
+          "prompt_tokens": 476,
+          "completion_tokens": 389,
+          "pp_tps": 1040.7,
+          "tg_tps": 136.2,
+          "wall_s": 3.319
+        }
+      ],
+      "total_tokens": 389,
+      "total_wall_s": 3.319,
+      "first_tg_tps": 136.2
+    },
+    {
+      "idx": 5,
+      "question_id": "3764",
+      "question_title": "maximum-sum-with-at-most-k-elements",
+      "difficulty": "medium",
+      "contest_date": "2025-02-22 18:30:00",
+      "fn_name": "maxSum",
+      "num_tests": 42,
+      "passed": true,
+      "pass_at_1": true,
+      "pass_after_repair_1": true,
+      "pass_after_repair_2": true,
+      "attempts_used": 1,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": true,
+          "meta": {},
+          "finish_reason": "stop",
+          "prompt_tokens": 484,
+          "completion_tokens": 399,
+          "pp_tps": 1053.1,
+          "tg_tps": 150.3,
+          "wall_s": 3.12
+        }
+      ],
+      "total_tokens": 399,
+      "total_wall_s": 3.12,
+      "first_tg_tps": 150.3
+    },
+    {
+      "idx": 6,
+      "question_id": "arc187_b",
+      "question_title": "Sum of CC",
+      "difficulty": "hard",
+      "contest_date": "2024-11-17 00:00:00",
+      "fn_name": null,
+      "num_tests": 43,
+      "passed": true,
+      "pass_at_1": false,
+      "pass_after_repair_1": true,
+      "pass_after_repair_2": true,
+      "attempts_used": 2,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": false,
+          "meta": {
+            "output": "450982\n",
+            "inputs": "10 8\n-1 7 -1 -1 -1 2 -1 1 -1 2",
+            "expected": "329785",
+            "error_code": -2,
+            "error_message": "Wrong answer at output_line_idx=0: 450982 != 329785"
+          },
+          "finish_reason": "stop",
+          "prompt_tokens": 714,
+          "completion_tokens": 32440,
+          "pp_tps": 26.1,
+          "tg_tps": 123.4,
+          "wall_s": 290.073
+        },
+        {
+          "attempt": 1,
+          "seed": 43,
+          "passed": true,
+          "meta": {},
+          "finish_reason": "stop",
+          "prompt_tokens": 2021,
+          "completion_tokens": 32417,
+          "pp_tps": 1161.6,
+          "tg_tps": 117.9,
+          "wall_s": 276.487
+        }
+      ],
+      "total_tokens": 64857,
+      "total_wall_s": 566.56,
+      "first_tg_tps": 123.4
+    },
+    {
+      "idx": 7,
+      "question_id": "abc377_a",
+      "question_title": "Rearranging ABC",
+      "difficulty": "easy",
+      "contest_date": "2024-10-26 00:00:00",
+      "fn_name": null,
+      "num_tests": 18,
+      "passed": true,
+      "pass_at_1": true,
+      "pass_after_repair_1": true,
+      "pass_after_repair_2": true,
+      "attempts_used": 1,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": true,
+          "meta": {},
+          "finish_reason": "stop",
+          "prompt_tokens": 340,
+          "completion_tokens": 63,
+          "pp_tps": 980.7,
+          "tg_tps": 198.1,
+          "wall_s": 0.67
+        }
+      ],
+      "total_tokens": 63,
+      "total_wall_s": 0.67,
+      "first_tg_tps": 198.1
+    },
+    {
+      "idx": 8,
+      "question_id": "3566",
+      "question_title": "find-the-sequence-of-strings-appeared-on-the-screen",
+      "difficulty": "medium",
+      "contest_date": "2024-10-19 19:30:00",
+      "fn_name": "stringSequence",
+      "num_tests": 42,
+      "passed": true,
+      "pass_at_1": true,
+      "pass_after_repair_1": true,
+      "pass_after_repair_2": true,
+      "attempts_used": 1,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": true,
+          "meta": {},
+          "finish_reason": "stop",
+          "prompt_tokens": 477,
+          "completion_tokens": 168,
+          "pp_tps": 1005.1,
+          "tg_tps": 156.8,
+          "wall_s": 1.553
+        }
+      ],
+      "total_tokens": 168,
+      "total_wall_s": 1.553,
+      "first_tg_tps": 156.8
+    },
+    {
+      "idx": 9,
+      "question_id": "arc192_b",
+      "question_title": "Fennec VS. Snuke 2",
+      "difficulty": "hard",
+      "contest_date": "2025-02-09 00:00:00",
+      "fn_name": null,
+      "num_tests": 43,
+      "passed": false,
+      "pass_at_1": false,
+      "pass_after_repair_1": false,
+      "pass_after_repair_2": false,
+      "attempts_used": 3,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": false,
+          "meta": {
+            "output": "Snuke\n",
+            "inputs": "10\n10 12 7 2 13 6 10 15 6 14",
+            "expected": "Fennec\n",
+            "error_code": -2,
+            "error_message": "Wrong answer at output_line_idx=0: Snuke != Fennec"
+          },
+          "finish_reason": "stop",
+          "prompt_tokens": 799,
+          "completion_tokens": 31521,
+          "pp_tps": 994.2,
+          "tg_tps": 113.1,
+          "wall_s": 279.431
+        },
+        {
+          "attempt": 1,
+          "seed": 43,
+          "passed": false,
+          "meta": {
+            "output": "Fennec\n",
+            "inputs": "10\n7 16 3 3 9 8 16 12 8 3",
+            "expected": "Snuke\n",
+            "error_code": -2,
+            "error_message": "Wrong answer at output_line_idx=0: Fennec != Snuke"
+          },
+          "finish_reason": "stop",
+          "prompt_tokens": 1189,
+          "completion_tokens": 31159,
+          "pp_tps": 42.2,
+          "tg_tps": 121.2,
+          "wall_s": 285.232
+        },
+        {
+          "attempt": 2,
+          "seed": 44,
+          "passed": false,
+          "meta": {
+            "output": "Snuke\n",
+            "inputs": "9\n12 18 3 14 4 20 6 18 16",
+            "expected": "Fennec\n",
+            "error_code": -2,
+            "error_message": "Wrong answer at output_line_idx=0: Snuke != Fennec"
+          },
+          "finish_reason": "stop",
+          "prompt_tokens": 1105,
+          "completion_tokens": 31261,
+          "pp_tps": 39.6,
+          "tg_tps": 117.2,
+          "wall_s": 294.664
+        }
+      ],
+      "total_tokens": 93941,
+      "total_wall_s": 859.327,
+      "first_tg_tps": 113.1
+    },
+    {
+      "idx": 10,
+      "question_id": "3799",
+      "question_title": "unique-3-digit-even-numbers",
+      "difficulty": "easy",
+      "contest_date": "2025-03-15 07:30:00",
+      "fn_name": "totalNumbers",
+      "num_tests": 35,
+      "passed": true,
+      "pass_at_1": false,
+      "pass_after_repair_1": true,
+      "pass_after_repair_2": true,
+      "attempts_used": 2,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": false,
+          "meta": {
+            "output": "3",
+            "inputs": "[[1, 2, 3, 4]]",
+            "expected": "12",
+            "error_code": -2,
+            "error_message": "Wrong Answer"
+          },
+          "finish_reason": "stop",
+          "prompt_tokens": 469,
+          "completion_tokens": 173,
+          "pp_tps": 1072.7,
+          "tg_tps": 158.4,
+          "wall_s": 1.536
+        },
+        {
+          "attempt": 1,
+          "seed": 43,
+          "passed": true,
+          "meta": {},
+          "finish_reason": "stop",
+          "prompt_tokens": 771,
+          "completion_tokens": 1041,
+          "pp_tps": 1209.2,
+          "tg_tps": 133.0,
+          "wall_s": 8.471
+        }
+      ],
+      "total_tokens": 1214,
+      "total_wall_s": 10.007,
+      "first_tg_tps": 158.4
+    },
+    {
+      "idx": 11,
+      "question_id": "3681",
+      "question_title": "maximum-area-rectangle-with-point-constraints-i",
+      "difficulty": "medium",
+      "contest_date": "2024-12-07 18:30:00",
+      "fn_name": "maxRectangleArea",
+      "num_tests": 43,
+      "passed": true,
+      "pass_at_1": true,
+      "pass_after_repair_1": true,
+      "pass_after_repair_2": true,
+      "attempts_used": 1,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": true,
+          "meta": {},
+          "finish_reason": "stop",
+          "prompt_tokens": 549,
+          "completion_tokens": 588,
+          "pp_tps": 1097.1,
+          "tg_tps": 145.2,
+          "wall_s": 4.556
+        }
+      ],
+      "total_tokens": 588,
+      "total_wall_s": 4.556,
+      "first_tg_tps": 145.2
+    },
+    {
+      "idx": 12,
+      "question_id": "arc188_d",
+      "question_title": "Mirror and Order",
+      "difficulty": "hard",
+      "contest_date": "2024-11-23 00:00:00",
+      "fn_name": null,
+      "num_tests": 42,
+      "passed": true,
+      "pass_at_1": true,
+      "pass_after_repair_1": true,
+      "pass_after_repair_2": true,
+      "attempts_used": 1,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": true,
+          "meta": {},
+          "finish_reason": "stop",
+          "prompt_tokens": 1119,
+          "completion_tokens": 32060,
+          "pp_tps": 1063.7,
+          "tg_tps": 119.0,
+          "wall_s": 270.389
+        }
+      ],
+      "total_tokens": 32060,
+      "total_wall_s": 270.389,
+      "first_tg_tps": 119.0
+    },
+    {
+      "idx": 13,
+      "question_id": "abc386_a",
+      "question_title": "Full House 2",
+      "difficulty": "easy",
+      "contest_date": "2024-12-28 00:00:00",
+      "fn_name": null,
+      "num_tests": 45,
+      "passed": true,
+      "pass_at_1": true,
+      "pass_after_repair_1": true,
+      "pass_after_repair_2": true,
+      "attempts_used": 1,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": true,
+          "meta": {},
+          "finish_reason": "stop",
+          "prompt_tokens": 499,
+          "completion_tokens": 124,
+          "pp_tps": 1107.4,
+          "tg_tps": 166.2,
+          "wall_s": 1.203
+        }
+      ],
+      "total_tokens": 124,
+      "total_wall_s": 1.203,
+      "first_tg_tps": 166.2
+    },
+    {
+      "idx": 14,
+      "question_id": "abc398_b",
+      "question_title": "Full House 3",
+      "difficulty": "medium",
+      "contest_date": "2025-03-22 00:00:00",
+      "fn_name": null,
+      "num_tests": 44,
+      "passed": true,
+      "pass_at_1": true,
+      "pass_after_repair_1": true,
+      "pass_after_repair_2": true,
+      "attempts_used": 1,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": true,
+          "meta": {},
+          "finish_reason": "stop",
+          "prompt_tokens": 488,
+          "completion_tokens": 140,
+          "pp_tps": 1038.5,
+          "tg_tps": 153.0,
+          "wall_s": 1.39
+        }
+      ],
+      "total_tokens": 140,
+      "total_wall_s": 1.39,
+      "first_tg_tps": 153.0
+    },
+    {
+      "idx": 15,
+      "question_id": "abc384_f",
+      "question_title": "Double Sum 2",
+      "difficulty": "hard",
+      "contest_date": "2024-12-14 00:00:00",
+      "fn_name": null,
+      "num_tests": 43,
+      "passed": true,
+      "pass_at_1": true,
+      "pass_after_repair_1": true,
+      "pass_after_repair_2": true,
+      "attempts_used": 1,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": true,
+          "meta": {},
+          "finish_reason": "stop",
+          "prompt_tokens": 526,
+          "completion_tokens": 24685,
+          "pp_tps": 1028.8,
+          "tg_tps": 122.1,
+          "wall_s": 202.673
+        }
+      ],
+      "total_tokens": 24685,
+      "total_wall_s": 202.673,
+      "first_tg_tps": 122.1
+    },
+    {
+      "idx": 16,
+      "question_id": "abc390_b",
+      "question_title": "Geometric Sequence",
+      "difficulty": "easy",
+      "contest_date": "2025-01-25 00:00:00",
+      "fn_name": null,
+      "num_tests": 43,
+      "passed": true,
+      "pass_at_1": true,
+      "pass_after_repair_1": true,
+      "pass_after_repair_2": true,
+      "attempts_used": 1,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": true,
+          "meta": {},
+          "finish_reason": "stop",
+          "prompt_tokens": 466,
+          "completion_tokens": 212,
+          "pp_tps": 1035.1,
+          "tg_tps": 167.1,
+          "wall_s": 1.725
+        }
+      ],
+      "total_tokens": 212,
+      "total_wall_s": 1.725,
+      "first_tg_tps": 167.1
+    },
+    {
+      "idx": 17,
+      "question_id": "3629",
+      "question_title": "total-characters-in-string-after-transformations-i",
+      "difficulty": "medium",
+      "contest_date": "2024-10-26 19:30:00",
+      "fn_name": "lengthAfterTransformations",
+      "num_tests": 42,
+      "passed": true,
+      "pass_at_1": false,
+      "pass_after_repair_1": true,
+      "pass_after_repair_2": true,
+      "attempts_used": 2,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": false,
+          "meta": {
+            "output": "5",
+            "inputs": "['abcyy', 2]",
+            "expected": "7",
+            "error_code": -2,
+            "error_message": "Wrong Answer"
+          },
+          "finish_reason": "stop",
+          "prompt_tokens": 557,
+          "completion_tokens": 1421,
+          "pp_tps": 1115.3,
+          "tg_tps": 145.6,
+          "wall_s": 10.269
+        },
+        {
+          "attempt": 1,
+          "seed": 43,
+          "passed": true,
+          "meta": {},
+          "finish_reason": "stop",
+          "prompt_tokens": 917,
+          "completion_tokens": 1978,
+          "pp_tps": 1203.4,
+          "tg_tps": 140.5,
+          "wall_s": 14.847
+        }
+      ],
+      "total_tokens": 3399,
+      "total_wall_s": 25.116,
+      "first_tg_tps": 145.6
+    },
+    {
+      "idx": 18,
+      "question_id": "abc387_f",
+      "question_title": "Count Arrays",
+      "difficulty": "hard",
+      "contest_date": "2025-01-04 00:00:00",
+      "fn_name": null,
+      "num_tests": 43,
+      "passed": true,
+      "pass_at_1": true,
+      "pass_after_repair_1": true,
+      "pass_after_repair_2": true,
+      "attempts_used": 1,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": true,
+          "meta": {},
+          "finish_reason": "stop",
+          "prompt_tokens": 492,
+          "completion_tokens": 20838,
+          "pp_tps": 1101.4,
+          "tg_tps": 122.5,
+          "wall_s": 170.547
+        }
+      ],
+      "total_tokens": 20838,
+      "total_wall_s": 170.547,
+      "first_tg_tps": 122.5
+    },
+    {
+      "idx": 19,
+      "question_id": "abc398_a",
+      "question_title": "Doors in the Center",
+      "difficulty": "easy",
+      "contest_date": "2025-03-22 00:00:00",
+      "fn_name": null,
+      "num_tests": 42,
+      "passed": true,
+      "pass_at_1": true,
+      "pass_after_repair_1": true,
+      "pass_after_repair_2": true,
+      "attempts_used": 1,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": true,
+          "meta": {},
+          "finish_reason": "stop",
+          "prompt_tokens": 287,
+          "completion_tokens": 368,
+          "pp_tps": 842.1,
+          "tg_tps": 134.3,
+          "wall_s": 3.086
+        }
+      ],
+      "total_tokens": 368,
+      "total_wall_s": 3.086,
+      "first_tg_tps": 134.3
+    },
+    {
+      "idx": 20,
+      "question_id": "abc388_d",
+      "question_title": "Coming of Age Celebration",
+      "difficulty": "medium",
+      "contest_date": "2025-01-11 00:00:00",
+      "fn_name": null,
+      "num_tests": 43,
+      "passed": true,
+      "pass_at_1": true,
+      "pass_after_repair_1": true,
+      "pass_after_repair_2": true,
+      "attempts_used": 1,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": true,
+          "meta": {},
+          "finish_reason": "stop",
+          "prompt_tokens": 689,
+          "completion_tokens": 6257,
+          "pp_tps": 1211.3,
+          "tg_tps": 125.9,
+          "wall_s": 50.255
+        }
+      ],
+      "total_tokens": 6257,
+      "total_wall_s": 50.255,
+      "first_tg_tps": 125.9
+    },
+    {
+      "idx": 21,
+      "question_id": "3801",
+      "question_title": "count-beautiful-numbers",
+      "difficulty": "hard",
+      "contest_date": "2025-03-15 19:30:00",
+      "fn_name": "beautifulNumbers",
+      "num_tests": 42,
+      "passed": true,
+      "pass_at_1": false,
+      "pass_after_repair_1": true,
+      "pass_after_repair_2": true,
+      "attempts_used": 2,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": false,
+          "meta": {
+            "output": "1",
+            "inputs": "[10, 20]",
+            "expected": "2",
+            "error_code": -2,
+            "error_message": "Wrong Answer"
+          },
+          "finish_reason": "stop",
+          "prompt_tokens": 307,
+          "completion_tokens": 3866,
+          "pp_tps": 887.8,
+          "tg_tps": 126.3,
+          "wall_s": 30.954
+        },
+        {
+          "attempt": 1,
+          "seed": 43,
+          "passed": true,
+          "meta": {},
+          "finish_reason": "stop",
+          "prompt_tokens": 839,
+          "completion_tokens": 2436,
+          "pp_tps": 1144.9,
+          "tg_tps": 144.7,
+          "wall_s": 17.572
+        }
+      ],
+      "total_tokens": 6302,
+      "total_wall_s": 48.526,
+      "first_tg_tps": 126.3
+    },
+    {
+      "idx": 22,
+      "question_id": "3708",
+      "question_title": "zigzag-grid-traversal-with-skip",
+      "difficulty": "easy",
+      "contest_date": "2025-01-11 18:30:00",
+      "fn_name": "zigzagTraversal",
+      "num_tests": 34,
+      "passed": true,
+      "pass_at_1": true,
+      "pass_after_repair_1": true,
+      "pass_after_repair_2": true,
+      "attempts_used": 1,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": true,
+          "meta": {},
+          "finish_reason": "stop",
+          "prompt_tokens": 440,
+          "completion_tokens": 1469,
+          "pp_tps": 868.4,
+          "tg_tps": 166.3,
+          "wall_s": 9.331
+        }
+      ],
+      "total_tokens": 1469,
+      "total_wall_s": 9.331,
+      "first_tg_tps": 166.3
+    },
+    {
+      "idx": 23,
+      "question_id": "3634",
+      "question_title": "find-mirror-score-of-a-string",
+      "difficulty": "medium",
+      "contest_date": "2025-01-04 18:30:00",
+      "fn_name": "calculateScore",
+      "num_tests": 42,
+      "passed": true,
+      "pass_at_1": true,
+      "pass_after_repair_1": true,
+      "pass_after_repair_2": true,
+      "attempts_used": 1,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": true,
+          "meta": {},
+          "finish_reason": "stop",
+          "prompt_tokens": 550,
+          "completion_tokens": 470,
+          "pp_tps": 1121.1,
+          "tg_tps": 135.3,
+          "wall_s": 3.969
+        }
+      ],
+      "total_tokens": 470,
+      "total_wall_s": 3.969,
+      "first_tg_tps": 135.3
+    },
+    {
+      "idx": 24,
+      "question_id": "3701",
+      "question_title": "minimum-cost-good-caption",
+      "difficulty": "hard",
+      "contest_date": "2025-02-01 06:30:00",
+      "fn_name": "minCostGoodCaption",
+      "num_tests": 43,
+      "passed": false,
+      "pass_at_1": false,
+      "pass_after_repair_1": false,
+      "pass_after_repair_2": false,
+      "attempts_used": 3,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": false,
+          "meta": {
+            "error": "TypeError('add expected 2 arguments, got 4')",
+            "error_code": -4,
+            "error_message": "Runtime Error",
+            "inputs": "['cdcd']",
+            "expected": "cccc"
+          },
+          "finish_reason": "stop",
+          "prompt_tokens": 625,
+          "completion_tokens": 31992,
+          "pp_tps": 23.0,
+          "tg_tps": 121.0,
+          "wall_s": 291.469
+        },
+        {
+          "attempt": 1,
+          "seed": 43,
+          "passed": false,
+          "meta": {
+            "output": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...(truncated) ...aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "inputs": "['xzdgdxjygcvtitdcdcmdjtxnllkioerhgiwlaqbkkbigkasepgmfupamlkqiknihhzmebsalrvomnzwmueaqzoktfvmucuddzisoirqmwmsovooxsxgxevmjbmmwkyvpfwklrxpsnxysenoebgwq...(truncated) ...sgvxfngotblloyomohlhsrrxxwhuqlpkjsbjllqcqskmofpnqiuuclvwdqwiitzorhnvaqiepgdmmojjicfnhqprdxtkamnzeoxzuphpazblzfmalaazkpgsachlqofejycuzltnfjpbtibyrrcr']",
+            "expected": "xxxgggggggttttccccjjjtttkkkkooohhhllllkkkgggggpppgggpppllllkkkhhhmmmbbbrrrnnnwwweeeqqqkkkuuuddddsssooooosssooooxxxgggmmmmmmvvvvlllllrrrrrxxxnnneeeqqqr...(truncated) ...osssssggglllllooooohhhrrrxxxqqqllljjjlllqqqqkkkknnnnuuuvvviiiiirrrrnnniiieeeemmmjjjffffqqqtttkkknnnnxxxpppbbbllllaaaapppppcccooofffuuuunnnjjjbbbbrrrrr",
+            "error_code": -2,
+            "error_message": "Wrong Answer"
+          },
+          "finish_reason": "stop",
+          "prompt_tokens": 1454,
+          "completion_tokens": 32167,
+          "pp_tps": 50.2,
+          "tg_tps": 121.4,
+          "wall_s": 293.745
+        },
+        {
+          "attempt": 2,
+          "seed": 44,
+          "passed": false,
+          "meta": {
+            "output": "ccca",
+            "inputs": "['cdcd']",
+            "expected": "cccc",
+            "error_code": -2,
+            "error_message": "Wrong Answer"
+          },
+          "finish_reason": "stop",
+          "prompt_tokens": 2261,
+          "completion_tokens": 32199,
+          "pp_tps": 1094.3,
+          "tg_tps": 125.7,
+          "wall_s": 258.227
+        }
+      ],
+      "total_tokens": 96358,
+      "total_wall_s": 843.441,
+      "first_tg_tps": 121.0
+    },
+    {
+      "idx": 25,
+      "question_id": "abc389_a",
+      "question_title": "9x9",
+      "difficulty": "easy",
+      "contest_date": "2025-01-18 00:00:00",
+      "fn_name": null,
+      "num_tests": 42,
+      "passed": true,
+      "pass_at_1": true,
+      "pass_after_repair_1": true,
+      "pass_after_repair_2": true,
+      "attempts_used": 1,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": true,
+          "meta": {},
+          "finish_reason": "stop",
+          "prompt_tokens": 342,
+          "completion_tokens": 42,
+          "pp_tps": 948.2,
+          "tg_tps": 159.6,
+          "wall_s": 0.629
+        }
+      ],
+      "total_tokens": 42,
+      "total_wall_s": 0.629,
+      "first_tg_tps": 159.6
+    },
+    {
+      "idx": 26,
+      "question_id": "abc396_d",
+      "question_title": "Minimum XOR Path",
+      "difficulty": "medium",
+      "contest_date": "2025-03-08 00:00:00",
+      "fn_name": null,
+      "num_tests": 43,
+      "passed": true,
+      "pass_at_1": true,
+      "pass_after_repair_1": true,
+      "pass_after_repair_2": true,
+      "attempts_used": 1,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": true,
+          "meta": {},
+          "finish_reason": "stop",
+          "prompt_tokens": 995,
+          "completion_tokens": 324,
+          "pp_tps": 1211.2,
+          "tg_tps": 155.0,
+          "wall_s": 2.919
+        }
+      ],
+      "total_tokens": 324,
+      "total_wall_s": 2.919,
+      "first_tg_tps": 155.0
+    },
+    {
+      "idx": 27,
+      "question_id": "arc188_b",
+      "question_title": "Symmetric Painting",
+      "difficulty": "hard",
+      "contest_date": "2024-11-23 00:00:00",
+      "fn_name": null,
+      "num_tests": 2,
+      "passed": true,
+      "pass_at_1": true,
+      "pass_after_repair_1": true,
+      "pass_after_repair_2": true,
+      "attempts_used": 1,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": true,
+          "meta": {},
+          "finish_reason": "stop",
+          "prompt_tokens": 687,
+          "completion_tokens": 31527,
+          "pp_tps": 1003.8,
+          "tg_tps": 113.0,
+          "wall_s": 279.515
+        }
+      ],
+      "total_tokens": 31527,
+      "total_wall_s": 279.515,
+      "first_tg_tps": 113.0
+    },
+    {
+      "idx": 28,
+      "question_id": "3768",
+      "question_title": "check-if-digits-are-equal-in-string-after-operations-i",
+      "difficulty": "easy",
+      "contest_date": "2025-02-22 18:30:00",
+      "fn_name": "hasSameDigits",
+      "num_tests": 33,
+      "passed": true,
+      "pass_at_1": true,
+      "pass_after_repair_1": true,
+      "pass_after_repair_2": true,
+      "attempts_used": 1,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": true,
+          "meta": {},
+          "finish_reason": "stop",
+          "prompt_tokens": 553,
+          "completion_tokens": 117,
+          "pp_tps": 1121.5,
+          "tg_tps": 176.6,
+          "wall_s": 1.162
+        }
+      ],
+      "total_tokens": 117,
+      "total_wall_s": 1.162,
+      "first_tg_tps": 176.6
+    },
+    {
+      "idx": 29,
+      "question_id": "abc382_c",
+      "question_title": "Kaiten Sushi",
+      "difficulty": "medium",
+      "contest_date": "2024-11-30 00:00:00",
+      "fn_name": null,
+      "num_tests": 43,
+      "passed": true,
+      "pass_at_1": true,
+      "pass_after_repair_1": true,
+      "pass_after_repair_2": true,
+      "attempts_used": 1,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": true,
+          "meta": {},
+          "finish_reason": "stop",
+          "prompt_tokens": 843,
+          "completion_tokens": 789,
+          "pp_tps": 1247.8,
+          "tg_tps": 156.5,
+          "wall_s": 5.723
+        }
+      ],
+      "total_tokens": 789,
+      "total_wall_s": 5.723,
+      "first_tg_tps": 156.5
+    },
+    {
+      "idx": 30,
+      "question_id": "abc389_g",
+      "question_title": "Odd Even Graph",
+      "difficulty": "hard",
+      "contest_date": "2025-01-18 00:00:00",
+      "fn_name": null,
+      "num_tests": 43,
+      "passed": false,
+      "pass_at_1": false,
+      "pass_after_repair_1": false,
+      "pass_after_repair_2": false,
+      "attempts_used": 3,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": false,
+          "meta": {
+            "output": "0 0 0 0",
+            "inputs": "4 998244353",
+            "expected": "12 9 3 0",
+            "error_code": -2,
+            "error_message": "Wrong answer at output_line_idx=0: 0 0 0 0 != 12 9 3 0"
+          },
+          "finish_reason": "stop",
+          "prompt_tokens": 873,
+          "completion_tokens": 33886,
+          "pp_tps": 31.8,
+          "tg_tps": 110.4,
+          "wall_s": 334.269
+        },
+        {
+          "attempt": 1,
+          "seed": 43,
+          "passed": false,
+          "meta": {
+            "error": "TypeError(\"'int' object is not iterable\")",
+            "error_code": -4,
+            "error_message": "Runtime Error",
+            "inputs": "4 998244353",
+            "expected": "12 9 3 0"
+          },
+          "finish_reason": "stop",
+          "prompt_tokens": 2439,
+          "completion_tokens": 32188,
+          "pp_tps": 1105.8,
+          "tg_tps": 116.0,
+          "wall_s": 279.618
+        },
+        {
+          "attempt": 2,
+          "seed": 44,
+          "passed": false,
+          "meta": {
+            "error": "TypeError(\"'int' object is not iterable\")",
+            "error_code": -4,
+            "error_message": "Runtime Error",
+            "inputs": "4 998244353",
+            "expected": "12 9 3 0"
+          },
+          "finish_reason": "stop",
+          "prompt_tokens": 2062,
+          "completion_tokens": 32239,
+          "pp_tps": 1102.9,
+          "tg_tps": 109.2,
+          "wall_s": 297.003
+        }
+      ],
+      "total_tokens": 98313,
+      "total_wall_s": 910.89,
+      "first_tg_tps": 110.4
+    }
+  ]
+}
