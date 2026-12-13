@@ -6,6 +6,7 @@
 
 - **Pascal `GP102` Audited Pure `Q8_0` + `DFlash2` Weights (Hugging Face):** [Beer-Gut-Boomer/Qwen4-35B-A3B-Uncensored-Q8_0-Pascal-GP102-GGUF](https://huggingface.co/Beer-Gut-Boomer/Qwen4-35B-A3B-Uncensored-Q8_0-Pascal-GP102-GGUF) (`100%` `Q8_0` + `F32`, zero `BF16`/`FP16`/`IQ*`, includes matching `DFlash2-Q8_0` drafter & `SHA256SUMS`)
 - **Full Multi-GPU & Multi-Client Guide:** [docs/MULTI_GPU_AND_MULTI_CLIENT_GUIDE.md](docs/MULTI_GPU_AND_MULTI_CLIENT_GUIDE.md)
+- **Vision & Agentic Tool Harnesses (`OpenCode` / `Claude Code` / MCP):** [docs/AGENT_HARNESS_AND_VISION_GUIDE.md](docs/AGENT_HARNESS_AND_VISION_GUIDE.md)
 - **Complete Benchmark & Engineering Dossier:** [docs/QWEN4_35B_SFNX_DFLASH2_Z420_DOSSIER.md](docs/QWEN4_35B_SFNX_DFLASH2_Z420_DOSSIER.md)
 - **Upstream Credit:** Derived from **[johnfink8/sfnx](https://github.com/johnfink8/sfnx)** (base commit `9808733`). Full credit for the core `sFNX` tensor-parallel engine, PCIe BAR1 P2P store ring (`k_ring3`), CUDA-graphed Gated DeltaNet + GQA hybrid trunk, continuous multi-slot batching scheduler, and `front/` OpenAI/Anthropic + Browser UI server belongs to **John Fink (`@johnfink8`)**. All Pascal `GP102` (`sm_61`) Split-`Q8S` and native `Q4_K` `__dp4a` MoE kernels (`gu_q4k_launch` + `dn_q4k_launch`), `__dp4a` prefill GEMMs, `DFlash2` `TP=2` speculative engine, Intel Ivy Bridge (Xeon v2+) host adaptations, and optional native GTK3 desktop GUI were built and verified on Dual Quadro P6000 hardware.
 
@@ -171,9 +172,15 @@ python3 -m venv .venv && .venv/bin/pip install regex jinja2 psutil
 .venv/bin/python -m front.server --engine sfnx \
   --config serve/sfnx-qwen4-35b-q4k-dflash2-2x1080ti.json \
   --host 127.0.0.1 --port 8099
+
+# Mode E: Vision (Zero-VRAM CPU sfnx-vision) + Tool-Calling Q4_K Mode (build bin/sfnx-vision first)
+.venv/bin/python -m front.server --engine sfnx \
+  --config serve/sfnx-qwen4-35b-q4k-vision-race-2gpu.json \
+  --host 127.0.0.1 --port 8099
 ```
 
-### 3. Connect Clients (Browser, LAN Devices, APIs, or Optional Linux GUI)
+### 3. Connect Harnesses (Tools), Browser UI, or Optional Linux GUI
+- **Agentic Coding & Tool Execution (`OpenCode` / `Claude Code` / `Open WebUI`):** `front.server` handles native `<tool_call>` function calling, structured JSON, and image inputs, while a connected harness executes **Bash, file edits, grep/glob, web fetch, and MCP tools** — see [docs/AGENT_HARNESS_AND_VISION_GUIDE.md](docs/AGENT_HARNESS_AND_VISION_GUIDE.md) (live-verified with `OpenCode` `read` tool reuse and `mmproj-Qwen4-35B-A3B-F16.gguf` Vision).
 - **Built-In Browser Chat UI:** Open `http://127.0.0.1:8099/` (or `http://<LAN-IP>:8099/` from other devices).
 - **Live Multi-GPU & Slot Monitor:** Open `http://127.0.0.1:8099/monitor`.
 - **OpenAI & Anthropic APIs:** `http://127.0.0.1:8099/v1/chat/completions`, `/v1/messages`, `/v1/responses`.
@@ -200,6 +207,6 @@ python3 -m venv .venv && .venv/bin/pip install regex jinja2 psutil
 | `serve/sfnx-qwen4-35b-*race-*.json`, `serve/sfnx-qwen4-35b-q4k-dflash2-2x1080ti.json` | Portable 2-GPU `Q8_0`, 2-GPU `Q4_K`, `--batch 4` concurrent multi-user, `2× GTX 1080 Ti` `ExpertCache`, and 4-GPU configs |
 | `data/expert-routes-qwen4-35b.bin`, `tools/vram_balloon.cu` | Bundled `40×256` `Qwen4-35B` expert route tallies (`81,920` B) & CUDA VRAM-balloon simulator |
 | `docs/brand/gp102_race_banner.png`, `docs/brand/gp102_race_icon.png` | Custom Pascal `GP102` Dual-Die Race Engine hero banner & `512×512` desktop app icon |
-| `docs/MULTI_GPU_AND_MULTI_CLIENT_GUIDE.md` | GP102 (P6000/P40/1080 Ti) sizing, multi-GPU setup & browser multi-client guide |
+| `docs/MULTI_GPU_AND_MULTI_CLIENT_GUIDE.md`, `docs/AGENT_HARNESS_AND_VISION_GUIDE.md` | GP102 sizing, multi-client setup, zero-VRAM Vision & agentic harness guide (`OpenCode` / `Claude Code`) |
 | `docs/QWEN4_35B_SFNX_DFLASH2_Z420_DOSSIER.md` | Full engineering dossier, kernel telemetry & benchmark methodology |
 | `results/` | Raw reproducible benchmark JSONs (`coding_eval_v1`, `AIME 2024 Q8_0/Q4_K`, `LiveCodeBench v5_v6`, `2× 1080 Ti VRAM sim`) |

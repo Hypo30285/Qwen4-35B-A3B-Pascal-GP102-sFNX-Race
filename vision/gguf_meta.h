@@ -62,8 +62,9 @@ inline bool dropped_key(const std::string& k) {
 }
 
 // Copy the key/value header of `src` into `dst` as a GGUF with no tensors.  False (and `err`) when the header holds
-// something this reader does not handle.
-inline bool copy_meta(const std::string& src, const std::string& dst, std::string& err) {
+// something this reader does not handle.  When `compat_pre` is true, remap newer aliases (e.g. "qwen4" -> "qwen35")
+// in the temporary vocab-only header copy without touching the source GGUF on disk.
+inline bool copy_meta(const std::string& src, const std::string& dst, std::string& err, bool compat_pre = false) {
     Reader r;
     r.f = std::fopen(src.c_str(), "rb");
     if (!r.f) { err = "cannot open " + src; return false; }
@@ -86,6 +87,7 @@ inline bool copy_meta(const std::string& src, const std::string& dst, std::strin
         if (type == GGUF_TYPE_STRING) {
             std::string v;
             if (!r.str(v)) { err = r.err; return false; }
+            if (compat_pre && key == "tokenizer.ggml.pre" && v == "qwen4") v = "qwen35";
             if (keep) gguf_set_val_str(out, key.c_str(), v.c_str());
         } else if (type == GGUF_TYPE_ARRAY) {
             uint32_t et = 0;
@@ -143,9 +145,12 @@ inline llama_model* strata_open_text_model(const std::string& model, std::string
     const std::string meta = std::string(tmpdir) + "/strata-vision-meta-" + std::to_string((long) STRATA_GETPID()) + ".gguf";
     std::string err;
     llama_model* m = nullptr;
-    if (strata_gguf::copy_meta(model, meta, err)) {
+    if (strata_gguf::copy_meta(model, meta, err, false)) {
         m = llama_model_load_from_file(meta.c_str(), mp);
-        if (how) *how = m ? "header only" : "header copy was not accepted";
+        if (!m && strata_gguf::copy_meta(model, meta, err, true)) {
+            m = llama_model_load_from_file(meta.c_str(), mp);
+            if (how) *how = m ? "header only (compat pre-tokenizer)" : "header copy was not accepted";
+        } else if (how) *how = m ? "header only" : "header copy was not accepted";
     } else if (how) *how = "header copy failed: " + err;
     std::remove(meta.c_str());
     if (!m) {   // the file as it is (a type of header this reader does not handle, or an llama.cpp that wants more)
