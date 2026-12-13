@@ -73,7 +73,10 @@ To verify `2× GTX 1080 Ti (11,264 MiB/card)` operation without guessing or mock
    - **Path A / A+ (`FNX_EXPERT_RAM_GIB=off FNX_ARENA=0`, `100%` VRAM):** Exited `1` (`cudaMalloc of 8 MiB on card 0: out of memory` in `gen`; `cudaMalloc of 450 MiB on card 0: out of memory` with `DFlash2`).
    - **Path B1 (`FNX_CPU_EXPERTS=1 FNX_EXPERT_RAM_GIB=3`):** Exited `1` (`blk.0.ffn_down_exps.weight: sliced by columns, which needs 32-value blocks, not 256`) because `Q4_K` uses `256`-element super-blocks.
    - **Path B2 (`FNX_ARENA=1 FNX_CPU_EXPERTS=0 FNX_EXPERT_RAM_GIB=3`, `ENGINE_RESERVE=1600`, `MTP_RESERVE=256`):** **PASSED** — pinned `6,803` hottest experts (`11.21 GiB`) in VRAM, kept `3,437` cold experts (`5.66 GiB`) in host RAM `ExpertCache`, left `2,366 / 2,408 MiB` free after arena, and delivered **`148.3 tok/s`** (`code1`, `3.24 tok/rd`) / **`156.1 tok/s`** (`edit1`, `6.54 tok/rd`).
-   - **Live `:8099` `32K`-Context Server (`serve/sfnx-qwen4-35b-q4k-dflash2-2x1080ti.json`):** **PASSED** — `bin/sfnx` used **`9,224 MiB` (GPU 0) / `9,222 MiB` (GPU 1)** (`1,791 / 1,857 MiB` still free inside the `11,049 MiB` ceiling, `58,944` own KV positions / `791,616` lending), completing a 512-token C++17 LRU cache prompt in `4.49 s` (**`114.1 tok/s` end-to-end HTTP**; engine log: **`110.8 tok/s`** think / **`140.8 tok/s`** answer) with **`EDAC CE = 0, UE = 0`**.
+   - **Live `:8099` `32K`-Context Server (`serve/sfnx-qwen4-35b-q4k-dflash2-2x1080ti.json`):** **PASSED** — `bin/sfnx` used **`9,224 MiB` (GPU 0) / `9,222 MiB` (GPU 1)** (`1,791 / 1,857 MiB` still free inside the `11,049 MiB` ceiling / `~2.0 GiB` free out of `11,264 MiB` physical VRAM, `58,944` own KV positions / `791,616` lending), completing a 512-token C++17 LRU cache prompt in `4.49 s` (**`114.1 tok/s` end-to-end HTTP**; engine log: **`110.8 tok/s`** think / **`140.8 tok/s`** answer) with **`EDAC CE = 0, UE = 0`**.
+4. **VRAM Headroom Tuning Knob (`1080 Ti` OS & Tool Reserve):**
+   - `serve/sfnx-qwen4-35b-q4k-dflash2-2x1080ti.json` defaults to **`"FNX_GPU1_RESERVE_MIB": "1024"`** (raising the minimum `512 MiB` headroom to `>= 1 GiB` for OS/display/tools).
+   - Need `2.5–3.0 GiB+` free per card without moving down from `Q4_K`? Increase `"FNX_EXPERT_RAM_GIB"` from `"3"` to `"4"` or `"5"` — each extra `+1 GiB` moved to host RAM `ExpertCache` frees **`~512 MiB` per GPU**.
 
 ---
 

@@ -115,6 +115,11 @@ With all 4 models active simultaneously (`8.68s` total 4-way completion, `EDAC C
 | **Test 4 — Path B2** (Dynamic `ExpertCache`) | `FNX_ARENA=1 FNX_CPU_EXPERTS=0 FNX_EXPERT_RAM_GIB=3` (`ENGINE=1600`, `MTP=256`) | **PASS** | **`148.3 tok/s`** (`3.24 tok/rd`, `177/272`) | **`156.1 tok/s`** (`6.54 tok/rd`, `216/250`) | `6,803` VRAM (`11.21 GiB`) / `3,437` RAM (`5.66 GiB`) experts; `2,366 / 2,408 MiB` free after arena |
 | **Test 5 — Live `32K` Server (`:8099`)** | Path B2 + `--max-context 32768 --spec 7 --batch 1` (`sfnx-qwen4-35b-q4k-dflash2-2x1080ti.json`) | **PASS** | **`114.1 tok/s`** end-to-end (`512` tok in `4.49 s`) | `110.8` think / `140.8 tok/s` answer | **`9,224 / 9,222 MiB` `sfnx` VRAM** (`1,791 / 1,857 MiB` free inside `11,049 MiB` cap); `58,944` own KV pos (`791,616` lending); `EDAC CE/UE = 0` |
 
+> **VRAM Headroom Tuning Knob (`2× GTX 1080 Ti`, `~2.0 GiB` Free / Card):**
+> - In Test 5 (`9,224 / 9,222 MiB` used out of `11,264 MiB`), each GTX 1080 Ti retains **`~2,040 MiB` (`~2.0 GiB`)** total unallocated VRAM (**`1,791 / 1,857 MiB`** free even inside the stricter `11,049 MiB` balloon cap).
+> - `serve/sfnx-qwen4-35b-q4k-dflash2-2x1080ti.json` ships with **`"FNX_GPU1_RESERVE_MIB": "1024"`** (`>= 1 GiB` guaranteed reserve for OS/display/desktop tools; `512 MiB` minimum).
+> - To free even more VRAM per card (`~2.5–3.0 GiB+`) for concurrent desktop apps or background tools without re-quantizing or sacrificing `Q4_K` quality, raise `"FNX_EXPERT_RAM_GIB"` from `"3"` to `"4"` or `"5"` — each extra `+1 GiB` shifted to host-RAM `ExpertCache` frees **`~512 MiB` per GPU**.
+
 ---
 
 ## Quick Start
