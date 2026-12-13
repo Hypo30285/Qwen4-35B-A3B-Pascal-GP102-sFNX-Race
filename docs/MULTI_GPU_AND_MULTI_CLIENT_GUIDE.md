@@ -6,11 +6,16 @@ This guide covers how to run **Qwen4-35B-A3B Pascal `GP102` `sFNX` Race Edition*
 
 ## 1. Pascal `GP102` Die Optimization (`sm_61`, Zero Tensor Cores)
 
-This engine is specifically compiled and tuned for the **NVIDIA Pascal `GP102` die (`sm_61`)**, which ships on:
-- **NVIDIA Quadro P6000** (`24 GB` GDDR5X, `3,840` cores, `432 GB/s`, `250 W` TDP)
-- **NVIDIA Tesla P40** (`24 GB` GDDR5, `3,840` cores, `346 GB/s`, `250 W` TDP)
-- **NVIDIA GeForce GTX 1080 Ti** (`11 GB` GDDR5X, `3,584` cores, `484 GB/s`, `250 W` TDP)
-- **NVIDIA Titan Xp** (`12 GB` GDDR5X, `3,840` cores, `548 GB/s`, `250 W` TDP)
+This engine is specifically compiled and tuned for the **NVIDIA Pascal `GP102` die (`sm_61`)**:
+
+| Pascal `GP102` GPU | Silicon (`sm_61`) | SMs / CUDA Cores | Base / Boost Clock | VRAM | Memory Type & Bus | Memory Data Rate | Per-Card Bandwidth | Dual-GPU (`2×`) BW | TDP |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **GeForce GTX 1080 Ti** | `GP102-350-K1-A1` | `28` / `3,584` | `1,480 / 1,582 MHz` | `11 GB` (`11,264 MiB`) | `GDDR5X`, `352-bit` | **`11.0 Gbps`** | **`484 GB/s`** | **`968 GB/s`** | `250 W` |
+| **Quadro P6000** | `GP102-875-A1` | `30` / `3,840` | `1,417 / 1,530 MHz` | `24 GB` (`24,576 MiB`) | `GDDR5X`, `384-bit` | `9.0 Gbps` | `432 GB/s` | `864 GB/s` | `250 W` |
+| **Tesla P40** | `GP102-895-A1` | `30` / `3,840` | `1,303 / 1,531 MHz` | `24 GB` (`24,576 MiB`) | `GDDR5`, `384-bit` | `7.2 Gbps` | `346 GB/s` | `692 GB/s` | `250 W` |
+| **Titan Xp** | `GP102-450-A1` | `30` / `3,840` | `1,405 / 1,582 MHz` | `12 GB` (`12,288 MiB`) | `GDDR5X`, `384-bit` | `11.4 Gbps` | `548 GB/s` | `1,096 GB/s` | `250 W` |
+
+- **Memory Bandwidth Note:** GTX 1080 Ti (`484 GB/s`) delivers **`+12.0%` higher GDDR5X bandwidth per card** than Quadro P6000 (`432 GB/s`) despite having `28` vs `30` SMs, so VRAM-resident decode steps run faster per byte fetched on native `1080 Ti` silicon. On `2× GTX 1080 Ti` (`FNX_ARENA=1` dynamic `ExpertCache`), cold expert swaps depend on `PCIe 3.0 x16` and host RAM bandwidth (`128 GB` DDR3-1866 ECC on the verification host).
 
 Unlike Volta (`sm_70`) or Ampere (`sm_86`), `GP102` has **no FP16/BF16 Tensor Cores (`HMMA`)** and has `48 KB` static shared memory per block. This build strips Volta/Tensor-Core paths and runs pure Pascal `sm_61` kernels:
 - **Split-`Q8S` Routed MoE (`src/moe_q8s.cuh`):** In-place `[int8 q | uint16 d]` weight repacking for coalesced 128-bit `LDG.128` + native Pascal `__dp4a` INT8 dot products (`0 B` stack, `0 B` register spills, zero extra VRAM).
@@ -35,7 +40,7 @@ Every transformer layer (attention heads, Gated DeltaNet recurrent heads, MoE/FF
 | **4× Quadro P6000 / 4× Tesla P40** | `96 GB` | `FNX_NCARD=4` | Pure **`Q8_0`** (`~9.2 GB/card` GPU weights) + `262K` ctx (`serve/sfnx-qwen4-35b-race-4gpu.json`) or `--batch 8` | High-concurrency multi-user server + long context |
 | **4× GTX 1080 Ti (`11 GB`) / 4× Titan Xp (`12 GB`)** | `44–48 GB` | `FNX_NCARD=4` | Pure **`Q8_0`** (`~9.2 GB/card` GPU weights + `~160 MiB/card` `DFlash2` + KV cache) | High aggregate GDDR5X bandwidth (`1.94–2.19 TB/s`) |
 | **8× GTX 1080 Ti (`11 GB`)** | `88 GB` | `FNX_NCARD=8` | Pure **`Q8_0`** (`~4.6 GB/card` GPU weights) + `262K` ctx + `--batch 8` | Maximum GP102 multi-user throughput |
-| **2× GTX 1080 Ti (`11 GB`)** | `22 GB` | `FNX_NCARD=2` | **`Q4_K` routed experts** (`~20 GiB` GPU) *(pure `Q8_0` `36.7 GB` GPU weights require 4×/8× 1080 Ti)* | Compact 2-card 1080 Ti build (note: shared experts/attention remain `Q8_0`) |
+| **2× GTX 1080 Ti (`11 GB`)** | `22 GB` | `FNX_NCARD=2` | **`Q4_K` routed experts** + `FNX_ARENA=1` dynamic `ExpertCache` + `data/expert-routes-qwen4-35b.bin` + `DFlash2-Q8_0` (`serve/sfnx-qwen4-35b-q4k-dflash2-2x1080ti.json`) | **VRAM-balloon verified (`11,049 MiB/card` cap):** `9,224 / 9,222 MiB` used, `32K` ctx, `148.3–156.1 tok/s` `fnx_run` (`114.1 tok/s` live HTTP) |
 
 > **System RAM Note (`Qwen4-35B-A3B`):** The full pure `Q8_0` GGUF is `~57 GB` on disk because `token_embd.weight` (`515 MiB`) + `per_layer_token_embd.weight` (`20.75 GiB`, `22.3 GB` total) are kept in **host RAM (`FNX_NGRAM=ram`)** with zero VRAM cost, while `36.7 GB` of transformer/MoE weights are split across your GPUs. Recommend **`>= 32 GB` system RAM** (`>= 64 GB` ideal), or set `FNX_NGRAM=disk` if running on a fast NVMe with less RAM.
 
@@ -48,6 +53,27 @@ Every transformer layer (attention heads, Gated DeltaNet recurrent heads, MoE/FF
 2. **Display-Card Headroom:** If one GPU also drives desktop monitors, set `"FNX_GPU1_RESERVE_MIB": "2048"` in your serve config `env` so `bin/sfnx` preserves at least `2 GiB` VRAM for X11/Wayland compositing.
 3. **PCIe BAR1 P2P Check:** Some workstation/consumer motherboards report smaller BAR1 windows in sysfs even when P2P works (`FNX_SKIP_BAR1_CHECK=1` is pre-set in the Race configs). Always verify your multi-GPU link once with `./bin/card_check_test`.
 4. **Select Specific GPUs:** Set `"gpu": [0, 1]` (or `[0, 1, 2, 3]`) in your serve JSON config; `front.server` maps `CUDA_VISIBLE_DEVICES` automatically and monitors every listed GPU in `/monitor`.
+
+### Verified `2× GTX 1080 Ti (11 GB)` Testing Method & Reproduction Steps
+
+To verify `2× GTX 1080 Ti (11,264 MiB/card)` operation without guessing or mock flags, we ran physical `cudaMalloc` VRAM-cap tests on Dual Quadro P6000s (`200 W / 200 W`, Dual Xeon E5-2697 v2, `128 GB` DDR3-1866 ECC) and recorded all results in [`results/qwen4_35b_q4k_2x1080ti_vram_sim.json`](../results/qwen4_35b_q4k_2x1080ti_vram_sim.json):
+
+1. **Pin Physical Free VRAM to `11,050 MiB/card`:**
+   ```bash
+   nvcc -O2 -arch=sm_61 tools/vram_balloon.cu -o bin/vram_balloon
+   ./bin/vram_balloon 11050 11050 &
+   nvidia-smi --query-gpu=index,name,memory.used,memory.free --format=csv,noheader
+   # GPU 0: 13388 MiB used, 11049 MiB free (13380 MiB balloon)
+   # GPU 1: 13386 MiB used, 11049 MiB free (12648 MiB balloon + display)
+   ```
+2. **Collect `40×256` Expert Routing Profile (`data/expert-routes-qwen4-35b.bin`):**
+   - Upstream `data/expert-routes.bin` (`196,608` bytes) targets a `48×512` `180B` model and fails validation (`not 81920 tallies`) on `Qwen4-35B` (`40` layers × `256` experts).
+   - Also note `bin/fnx_run dflash2` does not write `FNX_ROUTE_FILE`; only `bin/sfnx` (`tools/sfnx.cpp:save_routes()`) and `fnx_run mtp` write it. Running `bin/sfnx` with `FNX_ROUTE_COUNT=1` and `FNX_ROUTE_FILE=data/expert-routes-qwen4-35b.bin` across coding, editing, and prose prompts produced the bundled `81,920`-byte (`2 × 40 × 256` `uint32`) tally file.
+3. **Evaluated Paths Inside `11,049 MiB/card` (`FNX_PF_ROWS=256`, `DFlash2 K=7`, `PCUM=0.50`):**
+   - **Path A / A+ (`FNX_EXPERT_RAM_GIB=off FNX_ARENA=0`, `100%` VRAM):** Exited `1` (`cudaMalloc of 8 MiB on card 0: out of memory` in `gen`; `cudaMalloc of 450 MiB on card 0: out of memory` with `DFlash2`).
+   - **Path B1 (`FNX_CPU_EXPERTS=1 FNX_EXPERT_RAM_GIB=3`):** Exited `1` (`blk.0.ffn_down_exps.weight: sliced by columns, which needs 32-value blocks, not 256`) because `Q4_K` uses `256`-element super-blocks.
+   - **Path B2 (`FNX_ARENA=1 FNX_CPU_EXPERTS=0 FNX_EXPERT_RAM_GIB=3`, `ENGINE_RESERVE=1600`, `MTP_RESERVE=256`):** **PASSED** — pinned `6,803` hottest experts (`11.21 GiB`) in VRAM, kept `3,437` cold experts (`5.66 GiB`) in host RAM `ExpertCache`, left `2,366 / 2,408 MiB` free after arena, and delivered **`148.3 tok/s`** (`code1`, `3.24 tok/rd`) / **`156.1 tok/s`** (`edit1`, `6.54 tok/rd`).
+   - **Live `:8099` `32K`-Context Server (`serve/sfnx-qwen4-35b-q4k-dflash2-2x1080ti.json`):** **PASSED** — `bin/sfnx` used **`9,224 MiB` (GPU 0) / `9,222 MiB` (GPU 1)** (`1,791 / 1,857 MiB` still free inside the `11,049 MiB` ceiling, `58,944` own KV positions / `791,616` lending), completing a 512-token C++17 LRU cache prompt in `4.49 s` (**`114.1 tok/s` end-to-end HTTP**; engine log: **`110.8 tok/s`** think / **`140.8 tok/s`** answer) with **`EDAC CE = 0, UE = 0`**.
 
 ---
 

@@ -1,0 +1,196 @@
+{
+  "date": "2026-12-13",
+  "experiment": "2x GTX 1080 Ti (11 GB) Physical VRAM-Balloon Simulation",
+  "model": {
+    "main": "Qwen4-35B-A3B-Uncensored-Q4_K-Z420",
+    "drafter": "Qwen4-35B-A3B-Dflash2-Q8_0",
+    "speculative_k": 7,
+    "fnx_df2_pcum": 0.50,
+    "fnx_df2_fasthead": 64,
+    "fnx_pf_rows": 256
+  },
+  "target_gpu_hardware": {
+    "name": "NVIDIA GeForce GTX 1080 Ti",
+    "silicon": "GP102-350-K1-A1",
+    "architecture": "Pascal (sm_61)",
+    "tensor_cores": false,
+    "int8_dp4a": true,
+    "sms": 28,
+    "cuda_cores": 3584,
+    "base_clock_mhz": 1480,
+    "boost_clock_mhz": 1582,
+    "vram_gb": 11,
+    "vram_mib": 11264,
+    "memory_type": "GDDR5X",
+    "memory_bus_width_bits": 352,
+    "memory_data_rate_gbps": 11.0,
+    "memory_bandwidth_gbps_per_card": 484,
+    "dual_gpu_aggregate_bandwidth_gbps": 968,
+    "tdp_watts": 250,
+    "pcie_interface": "PCIe 3.0 x16"
+  },
+  "host_verification_hardware": {
+    "gpu": {
+      "name": "2x NVIDIA Quadro P6000",
+      "silicon": "GP102-875-A1",
+      "architecture": "Pascal (sm_61)",
+      "tensor_cores": false,
+      "int8_dp4a": true,
+      "sms": 30,
+      "cuda_cores": 3840,
+      "vram_gb": 24,
+      "vram_mib": 24576,
+      "memory_type": "GDDR5X",
+      "memory_bus_width_bits": 384,
+      "memory_data_rate_gbps": 9.0,
+      "memory_bandwidth_gbps_per_card": 432,
+      "dual_gpu_aggregate_bandwidth_gbps": 864,
+      "power_limit_watts": "200 W / 200 W"
+    },
+    "cpu": "Intel Xeon E5-2697 v2 (12C/24T, Ivy Bridge AVX1+F16C)",
+    "ram": "128 GB DDR3-1866 ECC RDIMM",
+    "edac_ce_count": 0,
+    "edac_ue_count": 0
+  },
+  "simulation_method": {
+    "vram_balloon_tool": "tools/vram_balloon.cu",
+    "vram_balloon_args": "11050 11050",
+    "gpu0_occupied_by_balloon_mib": 13380,
+    "gpu1_occupied_by_balloon_mib": 12648,
+    "free_vram_before_sfnx_mib": {
+      "gpu0": 11049,
+      "gpu1": 11049
+    },
+    "expert_route_profile": {
+      "path": "data/expert-routes-qwen4-35b.bin",
+      "bytes": 81920,
+      "layout": "2 * 40 layers * 256 experts uint32 [decode | prompt]",
+      "collected_via": "bin/sfnx with FNX_ROUTE_COUNT=1 across coding, editing, and prose prompts (note: fnx_run dflash2 does not write FNX_ROUTE_FILE)"
+    }
+  },
+  "uncapped_baseline_2x_p6000": {
+    "config": "FNX_EXPERT_RAM_GIB=off FNX_ARENA=0 FNX_PF_ROWS=256 FNX_DF2_PCUM=0.50 DFlash2 K=7",
+    "code1": {
+      "prompt_tokens": 58,
+      "prompt_tok_s": 250,
+      "decode_tokens": 256,
+      "decode_ms": 1585,
+      "decode_tok_s": 161.5,
+      "tokens_per_round": 3.24,
+      "round_ms": 20.07,
+      "drafts_accepted": 177,
+      "drafts_offered": 272
+    },
+    "edit1": {
+      "prompt_tokens": 683,
+      "prompt_tok_s": 748,
+      "decode_tokens": 255,
+      "decode_ms": 1130,
+      "decode_tok_s": 225.6,
+      "tokens_per_round": 6.54,
+      "round_ms": 28.98,
+      "drafts_accepted": 216,
+      "drafts_offered": 250
+    },
+    "prose1": {
+      "prompt_tokens": 37,
+      "prompt_tok_s": 173,
+      "decode_tokens": 255,
+      "decode_ms": 1987,
+      "decode_tok_s": 128.3,
+      "tokens_per_round": 2.18,
+      "round_ms": 16.98,
+      "drafts_accepted": 138,
+      "drafts_offered": 258
+    }
+  },
+  "tests": {
+    "test_1_path_a_in_vram_gen": {
+      "status": "FAIL",
+      "exit_code": 1,
+      "env": "FNX_EXPERT_RAM_GIB=off FNX_ARENA=0 FNX_PF_ROWS=256 FNX_GPU1_RESERVE_MIB=512",
+      "error": "fnx_run: prefill: cudaMalloc of 8 MiB on card 0: out of memory (4 MiB free; the prompt path holds 36 MiB there already)"
+    },
+    "test_2_path_a_plus_dflash2": {
+      "status": "FAIL",
+      "exit_code": 1,
+      "env": "FNX_EXPERT_RAM_GIB=off FNX_ARENA=0 FNX_PF_ROWS=256 FNX_GPU1_RESERVE_MIB=512",
+      "error": "fnx_run: cudaMalloc of 450 MiB on card 0: out of memory (414 MiB free)"
+    },
+    "test_3_path_b1_cpu_experts": {
+      "status": "FAIL",
+      "exit_code": 1,
+      "env": "FNX_EXPERT_PROFILE=data/expert-routes-qwen4-35b.bin FNX_EXPERT_RAM_GIB=3 FNX_CPU_EXPERTS=1 FNX_ARENA=0 FNX_ENGINE_RESERVE_MIB=1600 FNX_MTP_RESERVE_MIB=256 FNX_GPU1_RESERVE_MIB=512 FNX_PF_ROWS=256",
+      "error": "fnx_run: blk.0.ffn_down_exps.weight: sliced by columns, which needs 32-value blocks, not 256"
+    },
+    "test_4_path_b2_dynamic_arena": {
+      "status": "PASS",
+      "exit_code": 0,
+      "env": "FNX_EXPERT_PROFILE=data/expert-routes-qwen4-35b.bin FNX_EXPERT_RAM_GIB=3 FNX_CPU_EXPERTS=0 FNX_ARENA=1 FNX_ENGINE_RESERVE_MIB=1600 FNX_MTP_RESERVE_MIB=256 FNX_GPU1_RESERVE_MIB=512 FNX_ARENA_RESERVE_MIB=512 FNX_PF_ROWS=256 FNX_DF2_FASTHEAD=64 FNX_DF2_PCUM=0.50",
+      "vram_experts": 6803,
+      "vram_experts_gib": 11.21,
+      "ram_experts": 3437,
+      "ram_experts_gib": 5.66,
+      "free_after_arena_mib": {
+        "gpu0": 2366,
+        "gpu1_range": [2394, 2408]
+      },
+      "code1": {
+        "prompt_tokens": 58,
+        "prompt_tok_s": 114,
+        "decode_tokens": 256,
+        "decode_ms": 1727,
+        "decode_tok_s": 148.3,
+        "tokens_per_round": 3.24,
+        "round_ms": 21.86,
+        "drafts_accepted": 177,
+        "drafts_offered": 272
+      },
+      "edit1": {
+        "prompt_tokens": 683,
+        "prompt_tok_s": 426,
+        "decode_tokens": 255,
+        "decode_ms": 1634,
+        "decode_tok_s": 156.1,
+        "tokens_per_round": 6.54,
+        "round_ms": 41.89,
+        "drafts_accepted": 216,
+        "drafts_offered": 250
+      }
+    },
+    "test_5_live_32k_server": {
+      "status": "PASS",
+      "config_file": "serve/sfnx-qwen4-35b-q4k-dflash2-2x1080ti.json",
+      "max_context": 32768,
+      "speculative_k": 7,
+      "conversation_cache_mib": 4096,
+      "sfnx_process_vram_mib": {
+        "gpu0": 9224,
+        "gpu1": 9222
+      },
+      "free_vram_inside_balloon_mib": {
+        "gpu0": 1791,
+        "gpu1": 1857
+      },
+      "kv_pool_own_positions": 58944,
+      "kv_pool_lending_positions": 791616,
+      "http_prompt": "Write a clean, self-contained C++17 LRU cache class with O(1) get and put using std::list and std::unordered_map, and include a brief complexity note.",
+      "prompt_tokens": 61,
+      "completion_tokens": 512,
+      "wall_seconds": 4.49,
+      "end_to_end_http_tok_s": 114.1,
+      "engine_log_phases": {
+        "think_tokens": 257,
+        "think_ms": 2320,
+        "think_tok_s": 110.8,
+        "think_drafts": "152/312",
+        "answer_tokens": 238,
+        "answer_ms": 1691,
+        "answer_tok_s": 140.8,
+        "answer_drafts": "168/268"
+      },
+      "edac_ce_count": 0,
+      "edac_ue_count": 0
+    }
+  }
+}
