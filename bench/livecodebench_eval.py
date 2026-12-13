@@ -13,8 +13,6 @@ import sys
 import time
 from pathlib import Path
 
-os.environ.setdefault("HF_HOME", "/mnt/storage_8tb_linux/downloads/hf_cache")
-
 _THIS_DIR = str(Path(__file__).resolve().parent)
 if _THIS_DIR not in sys.path:
     sys.path.insert(0, _THIS_DIR)

@@ -1808,7 +1808,6 @@ Mtp::Mtp(const Model& m, const std::string& dir, const std::string& vocab_file) 
             const std::string cands[] = {
                 beside,
                 std::string(FNX_DIR) + "/data/draft_vocab_en.bin",
-                "/mnt/storage_8tb_linux/failsafe_runtime/PolyStrata-data/mtp/rt/draft_vocab.bin",
             };
             for (const std::string& cand : cands)
                 if (access(cand.c_str(), R_OK) == 0) { vf = cand; break; }

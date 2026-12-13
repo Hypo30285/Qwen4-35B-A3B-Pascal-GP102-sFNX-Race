@@ -13,27 +13,22 @@
 #   CUDA=path       the CUDA toolkit, /usr/local/cuda by default: nvcc, CUPTI and llama.cpp's build all come from it
 .DEFAULT_GOAL := build
 .PHONY: build install test-bin test_kq_avx1 ref trace
-# Pinned CUDA 12.8 toolchain on HP Z420 when present (override with NVCC=/CUDA=/HOSTCXX=); preserves upstream fallback
-PINNED_CUDA_128 := /mnt/samsung_storage/toolchains/cuda128
-ifneq ($(wildcard $(PINNED_CUDA_128)/bin/nvcc),)
-CUDA ?= $(PINNED_CUDA_128)
-HOSTCXX ?= $(if $(wildcard $(PINNED_CUDA_128)/bin/g++),$(PINNED_CUDA_128)/bin/g++,$(PINNED_CUDA_128)/bin/x86_64-conda-linux-gnu-g++)
-HOSTCC ?= $(if $(wildcard $(PINNED_CUDA_128)/bin/gcc),$(PINNED_CUDA_128)/bin/gcc,$(PINNED_CUDA_128)/bin/x86_64-conda-linux-gnu-gcc)
-ifneq ($(wildcard $(PINNED_CUDA_128)/bin/cuobjdump),)
-CUOBJDUMP ?= $(PINNED_CUDA_128)/bin/cuobjdump
-else ifneq ($(wildcard $(PINNED_CUDA_128)/lib/python3.12/site-packages/triton/backends/nvidia/bin/cuobjdump),)
-CUOBJDUMP ?= $(PINNED_CUDA_128)/lib/python3.12/site-packages/triton/backends/nvidia/bin/cuobjdump
+# CUDA toolkit discovery (override with CUDA=/path/to/cuda-12.x NVCC=... HOSTCXX=...); supports both standard /usr/local/cuda and conda toolchains
+CUDA ?= $(firstword $(wildcard /usr/local/cuda /usr/local/cuda-12.9 /usr/local/cuda-12.8) /usr/local/cuda)
+ifneq ($(wildcard $(CUDA)/bin/x86_64-conda-linux-gnu-g++),)
+HOSTCXX ?= $(if $(wildcard $(CUDA)/bin/g++),$(CUDA)/bin/g++,$(CUDA)/bin/x86_64-conda-linux-gnu-g++)
+HOSTCC ?= $(if $(wildcard $(CUDA)/bin/gcc),$(CUDA)/bin/gcc,$(CUDA)/bin/x86_64-conda-linux-gnu-gcc)
+ifneq ($(wildcard $(CUDA)/bin/cuobjdump),)
+CUOBJDUMP ?= $(CUDA)/bin/cuobjdump
+else ifneq ($(wildcard $(CUDA)/lib/python3.12/site-packages/triton/backends/nvidia/bin/cuobjdump),)
+CUOBJDUMP ?= $(CUDA)/lib/python3.12/site-packages/triton/backends/nvidia/bin/cuobjdump
 endif
-HOST_LDFLAGS ?= -Wl,-rpath,$(PINNED_CUDA_128)/lib -Wl,-rpath-link,$(CURDIR)/llama.cpp/build/bin -Wl,--allow-shlib-undefined
-CUDA_RPATH ?= -Xlinker -rpath,$(PINNED_CUDA_128)/lib -Xlinker -rpath,$(PINNED_CUDA_128)/targets/x86_64-linux/lib
+HOST_LDFLAGS ?= -Wl,-rpath,$(CUDA)/lib -Wl,-rpath-link,$(CURDIR)/llama.cpp/build/bin -Wl,--allow-shlib-undefined
+CUDA_RPATH ?= -Xlinker -rpath,$(CUDA)/lib -Xlinker -rpath,$(CUDA)/targets/x86_64-linux/lib
 else
-CUDA ?= /usr/local/cuda
-# Z420 sm61-port: the host compilers (g++-14 upstream) and cuobjdump as variables, and for ARCH=61 the Ivy Bridge
-# host ISA (Xeon E5-2697 v2: AVX + F16C, no AVX2/FMA) so no host object can SIGILL there; z420_build.sh sets them
-HOSTCXX ?= g++-14
-# extra host link flags (Z420: the conda linker needs -rpath-link to llama.cpp's libraries and the driver's libcuda)
+HOSTCXX ?= $(if $(shell command -v g++-14 2>/dev/null),g++-14,g++)
+HOSTCC ?= $(if $(shell command -v gcc-14 2>/dev/null),gcc-14,gcc)
 HOST_LDFLAGS ?=
-HOSTCC ?= gcc-14
 CUDA_RPATH ?=
 endif
 CUOBJDUMP ?= $(CUDA)/bin/cuobjdump

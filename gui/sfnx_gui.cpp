@@ -1,5 +1,5 @@
 // sfnx_gui.cpp — Portable Optional Native C++17 / GTK3 Linux Desktop GUI for sFNX Race Server
-// Zero DevVault dependency. Zero Electron/Node.js. Zero libgtk-3-dev headers required.
+// Standalone client (zero Electron/Node.js, zero libgtk-3-dev headers required).
 // Links directly to system GTK3 .so ABI and compiles for Intel Ivy Bridge (Xeon E5 v2) & newer
 // without emitting AVX2, FMA3, BMI2, or AVX-512 instructions.
 //
@@ -115,6 +115,7 @@ void gtk_window_set_keep_above(GtkWindow* window, gboolean setting);
 void gtk_window_stick(GtkWindow* window);
 void gtk_window_unstick(GtkWindow* window);
 void gtk_window_set_role(GtkWindow* window, const char* role);
+gboolean gtk_window_set_icon_from_file(GtkWindow* window, const char* filename, GError** error);
 
 GtkWidget* gtk_box_new(int orientation, int spacing);
 void gtk_box_pack_start(GtkBox* box, GtkWidget* child, gboolean expand, gboolean fill, guint padding);
@@ -253,16 +254,17 @@ static const char* kQuickGuide = R"GUIDE(⚡ sFNX PASCAL GP102 RACE — PORTABLE
 2. MULTI-GPU TENSOR PARALLELISM & CONCURRENT CLIENTS
 ───────────────────────────────────────────────────────────────
 • GP102 Hardware Support (sm_61 __dp4a, zero Tensor Cores):
-  - 2x Quadro P6000 (48 GB) / 2x Tesla P40 (48 GB): Pure Q8_0 +
-    DFlash2 + 131K context (FNX_NCARD=2).
-  - 4x GTX 1080 Ti (44 GB) / 4x Titan Xp (48 GB) / 4x P6000 / P40:
-    Build with FNX_NCARD=4 for Q8_0 and deep context / batching.
+  - 2x Quadro P6000 / 2x Tesla P40 (48 GB): Pure Q8_0 (160-209 tok/s) or
+    Pascal Q4_K (165-234 tok/s, +15 GiB VRAM freed) + DFlash2 + 131K ctx.
+  - 2x GTX 1080 Ti (11 GB): Q4_K + FNX_ARENA=1 ExpertCache (8.5-9.0 GiB
+    used per card, ~2.0-2.5 GiB headroom, 32K ctx + DFlash2).
+  - 4x GTX 1080 Ti / Titan Xp / P6000 / P40: Build with FNX_NCARD=4 for Q8_0.
   - 8x GP102 cards: Build with FNX_NCARD=8.
 
 • Multi-Client Browser + Desktop + API Concurrency:
   - Browser Chat UI : http://<host>:<port>/
-  - Live Monitor UI : http://<host>:<port>/monitor
-  - Solo Peak Speed : --dflash2 --batch 1 (up to 160-209 tok/s;
+  - Live Monitor UI : http://<host>:<port>/monitor  (or /api-monitor)
+  - Solo Peak Speed : --dflash2 --batch 1 (up to 160-234 tok/s;
                       simultaneous clients queue with KV cache reuse)
   - Parallel Users  : Omit --dflash2 and set --batch 2..8 (up to 8
                       concurrent users decoding simultaneously!)
@@ -273,7 +275,7 @@ static const char* kQuickGuide = R"GUIDE(⚡ sFNX PASCAL GP102 RACE — PORTABLE
 • Shift+Enter  : Insert newline
 • CLI flags    : sfnx-gui [--host 127.0.0.1] [--port 8099]
                           [--model auto|<id>] [--title "..."]
-                          [--no-pin] [--api-key <key>]
+                          [--icon <path>] [--no-pin] [--api-key <key>]
 • Local notes  : Saved in ~/.local/share/sfnx-gui/ (or $XDG_DATA_HOME)
 )GUIDE";
 
@@ -284,7 +286,8 @@ struct GuiConfig {
     std::string host = "127.0.0.1";
     int port = 8099;
     std::string model = "auto";
-    std::string title = "⚡ sFNX Qwen4-35B Race — Pascal GP102";
+    std::string title = "⚡ Qwen4-35B GP102 Race";
+    std::string icon_path;
     std::string api_key;
     bool start_pinned = true;
 };
@@ -1115,10 +1118,28 @@ static void print_usage(const char* argv0) {
         "  --model ID        Model name or 'auto' from /health (default auto)\n"
         "  --api-key KEY     Optional Bearer API key\n"
         "  --title TITLE     Window title\n"
+        "  --icon PATH       Window icon file (PNG/SVG)\n"
         "  --no-pin          Do not pin window always-on-top at startup\n"
         "  --self-test       Run offline parser/telemetry self-tests\n"
         "  --self-test-live  Run live SSE streaming test against --host:--port\n",
         argv0);
+}
+
+static void apply_window_icon(GtkWidget* window, const std::string& explicit_path) {
+    std::vector<std::string> candidates;
+    if (!explicit_path.empty()) candidates.push_back(explicit_path);
+    candidates.push_back("docs/brand/gp102_race_icon.png");
+    candidates.push_back("front/web/gp102-race.svg");
+    if (const char* home = std::getenv("HOME"); home && *home) {
+        candidates.push_back(std::string(home) + "/.local/share/icons/gp102-race.png");
+    }
+    for (const auto& p : candidates) {
+        if (!p.empty() && access(p.c_str(), R_OK) == 0) {
+            if (gtk_window_set_icon_from_file(reinterpret_cast<GtkWindow*>(window), p.c_str(), nullptr)) {
+                break;
+            }
+        }
+    }
 }
 
 int main(int argc, char** argv) {
@@ -1146,13 +1167,15 @@ int main(int argc, char** argv) {
             g_app.cfg.api_key = argv[++i];
         } else if (std::strcmp(argv[i], "--title") == 0 && i + 1 < argc) {
             g_app.cfg.title = argv[++i];
+        } else if (std::strcmp(argv[i], "--icon") == 0 && i + 1 < argc) {
+            g_app.cfg.icon_path = argv[++i];
         }
     }
     if (do_self_test) return run_self_test(false);
     if (do_live_test) return run_self_test(true);
 
-    g_set_prgname("sfnx-gui");
-    g_set_application_name("sFNX Race GUI");
+    g_set_prgname("gp102-race");
+    g_set_application_name("Qwen4-35B GP102 Race");
     gtk_init(&argc, &argv);
 
     GtkCssProvider* provider = gtk_css_provider_new();
@@ -1166,7 +1189,8 @@ int main(int argc, char** argv) {
     g_app.window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     gtk_window_set_title(reinterpret_cast<GtkWindow*>(g_app.window), g_app.cfg.title.c_str());
     gtk_window_set_default_size(reinterpret_cast<GtkWindow*>(g_app.window), 640, 660);
-    gtk_window_set_role(reinterpret_cast<GtkWindow*>(g_app.window), "sfnx-race-gui");
+    gtk_window_set_role(reinterpret_cast<GtkWindow*>(g_app.window), "gp102-race");
+    apply_window_icon(g_app.window, g_app.cfg.icon_path);
     if (g_app.pinned) {
         gtk_window_set_keep_above(reinterpret_cast<GtkWindow*>(g_app.window), 1);
         gtk_window_stick(reinterpret_cast<GtkWindow*>(g_app.window));

@@ -39,6 +39,10 @@ HOST_ISA="${HOST_ISA:--march=ivybridge -mtune=ivybridge -mavx -msse4.2 -mf16c -m
 if [ -z "${CUDA:-}" ]; then
     if [ -x /usr/local/cuda/bin/nvcc ]; then
         CUDA=/usr/local/cuda
+    elif [ -x /usr/local/cuda-12.9/bin/nvcc ]; then
+        CUDA=/usr/local/cuda-12.9
+    elif [ -x /usr/local/cuda-12.8/bin/nvcc ]; then
+        CUDA=/usr/local/cuda-12.8
     elif command -v nvcc >/dev/null 2>&1; then
         CUDA="$(dirname "$(dirname "$(command -v nvcc)")")"
     else

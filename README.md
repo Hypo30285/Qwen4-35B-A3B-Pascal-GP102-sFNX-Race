@@ -147,25 +147,28 @@ hf download Beer-Gut-Boomer/Qwen4-35B-A3B-Uncensored-Q8_0-Pascal-GP102-GGUF \
 (cd models/Qwen4-35B-A3B-Uncensored-Q8_0-Z420 && sha256sum -c SHA256SUMS)
 ```
 
-Then start the multi-GPU Race server (with built-in Browser UI + OpenAI/Anthropic APIs):
+Then install the Python runtime dependencies (`regex`, `jinja2`, `psutil`) and start the multi-GPU Race server (with built-in Browser UI + OpenAI/Anthropic APIs):
 ```bash
+python3 -m venv .venv && .venv/bin/pip install regex jinja2 psutil
+# or install all front/ + dev dependencies from pyproject.toml: .venv/bin/pip install -e .
+
 # Mode A: Peak Solo-User Speed (DFlash2 K=7, 160-209 tok/s, queued multi-client KV reuse)
-python -m front.server --engine sfnx \
+.venv/bin/python -m front.server --engine sfnx \
   --config serve/sfnx-qwen4-35b-race-2gpu.json \
   --host 127.0.0.1 --port 8099
 
 # Mode B: True Concurrent Multi-User Batching (up to 8 parallel users; omit --dflash2)
-python -m front.server --engine sfnx \
+.venv/bin/python -m front.server --engine sfnx \
   --config serve/sfnx-qwen4-35b-race-2gpu-batch4.json \
   --host 0.0.0.0 --port 8099 --api-key "change-me"
 
 # Mode C: Low-VRAM Q4_K Mode (+15 GiB VRAM freed for concurrent Worker Bees on 24 GB cards)
-python -m front.server --engine sfnx \
+.venv/bin/python -m front.server --engine sfnx \
   --config serve/sfnx-qwen4-35b-q4k-race-2gpu.json \
   --host 127.0.0.1 --port 8099
 
-# Mode D: Verified 2x GTX 1080 Ti (11 GB) Dynamic ExpertCache Mode (9.01 GiB/card, 32K ctx + DFlash2)
-python -m front.server --engine sfnx \
+# Mode D: Verified 2x GTX 1080 Ti (11 GB) Dynamic ExpertCache Mode (8.5-9.0 GiB/card, 32K ctx + DFlash2)
+.venv/bin/python -m front.server --engine sfnx \
   --config serve/sfnx-qwen4-35b-q4k-dflash2-2x1080ti.json \
   --host 127.0.0.1 --port 8099
 ```
@@ -196,7 +199,7 @@ python -m front.server --engine sfnx \
 | `build_race.sh` | Portable Linux multi-GPU Race build script (`ARCH=61`, `FNX_NCARD=2|4|8`, optional `--with-gui`) |
 | `serve/sfnx-qwen4-35b-*race-*.json`, `serve/sfnx-qwen4-35b-q4k-dflash2-2x1080ti.json` | Portable 2-GPU `Q8_0`, 2-GPU `Q4_K`, `--batch 4` concurrent multi-user, `2× GTX 1080 Ti` `ExpertCache`, and 4-GPU configs |
 | `data/expert-routes-qwen4-35b.bin`, `tools/vram_balloon.cu` | Bundled `40×256` `Qwen4-35B` expert route tallies (`81,920` B) & CUDA VRAM-balloon simulator |
-| `docs/brand/gp102_race_banner.png` | Custom Pascal `GP102` Dual-Die Race Engine hero banner |
+| `docs/brand/gp102_race_banner.png`, `docs/brand/gp102_race_icon.png` | Custom Pascal `GP102` Dual-Die Race Engine hero banner & `512×512` desktop app icon |
 | `docs/MULTI_GPU_AND_MULTI_CLIENT_GUIDE.md` | GP102 (P6000/P40/1080 Ti) sizing, multi-GPU setup & browser multi-client guide |
 | `docs/QWEN4_35B_SFNX_DFLASH2_Z420_DOSSIER.md` | Full engineering dossier, kernel telemetry & benchmark methodology |
 | `results/` | Raw reproducible benchmark JSONs (`coding_eval_v1`, `AIME 2024 Q8_0/Q4_K`, `LiveCodeBench v5_v6`, `2× 1080 Ti VRAM sim`) |

@@ -4102,7 +4102,7 @@ def make_handler(svc: Service):
                     self._json(200, {"shared": bool(svc.shared), "defaults": svc.shared})
                 return
 
-            if path == "" or (path == "/api-monitor" and svc.api_monitor):
+            if path == "" or (path in ("/monitor", "/api-monitor") and svc.api_monitor):
                 body = (ROOT / "front" / "web" / ("monitor.html" if path else "index.html")).read_bytes()
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")

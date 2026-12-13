@@ -7,7 +7,7 @@
 
 ## 1. Executive Summary
 
-This project ported and optimized the custom Dual-GPU `sFNX` + `DFlash2` inference engine (originally engineered for `Qwen3.8-27B` dense in `sfnx-sm61`) to **`Qwen4-35B-A3B-Uncensored-Q8_0-Z420`** (`100%` pure `Q8_0` + `F32`, **zero** `Q4`/`BF16`/`F16`/`IQ*`, **zero** `sm_70`/`HMMA`/`WMMA`/`.f16x2`, **zero** `AVX2`/`FMA`/`BMI2`), added a **zero-extra-VRAM Split-`Q8S` routed MoE kernel suite** ([src/moe_q8s.cuh](file:///mnt/storage_8tb_linux/python_projects/sfnx-qwen4-35b/src/moe_q8s.cuh)), upgraded context & reasoning limits to **`131,072` max context (`235,008` KV positions allocated)** and **`32,768` thinking budget**, and built a **103 KB Pure C11 DevVault v3.3 Day-to-Day Proxy** (`libc.so.6` only) cleanly separating the **Race endpoint (`:8099`)** from the **Day-to-Day Orchestrator/Worker endpoint (`:8098`)**.
+This project ported and optimized the custom Dual-GPU `sFNX` + `DFlash2` inference engine (originally engineered for `Qwen3.8-27B` dense in `sfnx-sm61`) to **`Qwen4-35B-A3B-Uncensored-Q8_0-Z420`** (`100%` pure `Q8_0` + `F32`, **zero** `Q4`/`BF16`/`F16`/`IQ*`, **zero** `sm_70`/`HMMA`/`WMMA`/`.f16x2`, **zero** `AVX2`/`FMA`/`BMI2`), added a **zero-extra-VRAM Split-`Q8S` routed MoE kernel suite** ([src/moe_q8s.cuh](../src/moe_q8s.cuh)), upgraded context & reasoning limits to **`131,072` max context (`235,008` KV positions allocated)** and **`32,768` thinking budget**, and built a **103 KB Pure C11 DevVault v3.3 Day-to-Day Proxy** (`libc.so.6` only) cleanly separating the **Race endpoint (`:8099`)** from the **Day-to-Day Orchestrator/Worker endpoint (`:8098`)**.
 
 ### Headline Scoreboard vs. `Qwen3.8-27B` Dense Stage 7 Bar
 
@@ -78,10 +78,10 @@ This project ported and optimized the custom Dual-GPU `sFNX` + `DFlash2` inferen
 | Hardware Integrity (`EDAC` + Power + Thermals) | **`mc0/ce_count=0`, `mc1/ce_count=0`**, `200W/200W`, `<= 76°C` across `> 850K` generated tokens | **PASS** |
 
 ### 2.5 Per-Run Checklist
-- [x] Engine base commit (`05b8e45`, branch `qwen4-35b-dflash2`), build flags (`ARCH=61 FNX_MODEL=qwen4_35b FNX_NCARD=2`), and launch config ([serve/sfnx-qwen4-35b-dflash2-z420.json](file:///mnt/storage_8tb_linux/python_projects/sfnx-qwen4-35b/serve/sfnx-qwen4-35b-dflash2-z420.json)) recorded
+- [x] Engine base commit (`05b8e45`, branch `qwen4-35b-dflash2`), build flags (`ARCH=61 FNX_MODEL=qwen4_35b FNX_NCARD=2`), and launch config ([serve/sfnx-qwen4-35b-dflash2-z420.json](../serve/sfnx-qwen4-35b-dflash2-z420.json)) recorded
 - [x] Method card 100% populated (zero "not recorded" fields)
 - [x] Separate prefill and decode medians logged across all benchmarks
-- [x] Raw JSON results saved under [results/](file:///mnt/storage_8tb_linux/python_projects/sfnx-qwen4-35b/results/)
+- [x] Raw JSON results saved under [results/](../results/)
 - [x] `nvidia-smi` power/VRAM/temps and EDAC `ce_count=0` captured before & after every run
 - [x] Warm page cache state explicitly recorded
 
@@ -90,16 +90,16 @@ This project ported and optimized the custom Dual-GPU `sFNX` + `DFlash2` inferen
 ## 3. Root-Cause Breakthrough: Zero-Extra-VRAM Split-`Q8S` Routed MoE Kernels
 
 ### 3.1 The Bandwidth Bottleneck (`+6.2–9.1 ms/row` vs `~1.55 ms/row` GDDR5X Physics)
-Initial `bench_step` measurements on `Qwen4-35B-A3B` showed an unexpected `+6.2–9.1 ms` penalty per additional verify row (`T=1: 15.08 ms -> T=8: 62.06 ms -> T=16: 130.71 ms`). Root-cause inspection of [src/moe.cuh](file:///mnt/storage_8tb_linux/python_projects/sfnx-qwen4-35b/src/moe.cuh) and [src/model.cpp](file:///mnt/storage_8tb_linux/python_projects/sfnx-qwen4-35b/src/model.cpp) revealed three compounding defects on routed `T_Q8_0` experts:
+Initial `bench_step` measurements on `Qwen4-35B-A3B` showed an unexpected `+6.2–9.1 ms` penalty per additional verify row (`T=1: 15.08 ms -> T=8: 62.06 ms -> T=16: 130.71 ms`). Root-cause inspection of [src/moe.cuh](../src/moe.cuh) and [src/model.cpp](../src/model.cpp) revealed three compounding defects on routed `T_Q8_0` experts:
 1. Routed `Q8_0` experts were stored as unsplit 34-byte `block_q8_0` structs and routed to `moe.cuh`'s generic `vdot<GGML_TYPE_Q8_0>` fallback, re-reading unaligned weights inside `for (int j = 0; j < TT; ++j)`.
 2. `k_moe_down<GGML_TYPE_Q8_0, false>` assigned 1 thread per 32-col block (`34 B` stride across lanes -> 0% warp coalescing, 8× L1/L2 overfetch), allocated `part[T][256]` dynamic SMEM, and recomputed `silu(gate)*up` + quantization on all 64 blocks/job.
-3. Shared-expert fusion (`sh_in` in [src/engine.cu](file:///mnt/storage_8tb_linux/python_projects/sfnx-qwen4-35b/src/engine.cu#L1004)) only activated for `T_Q4_K || T_Q6_K`, forcing 40 stream fork/join events per step.
+3. Shared-expert fusion (`sh_in` in [src/engine.cu](../src/engine.cu#L1004)) only activated for `T_Q4_K || T_Q6_K`, forcing 40 stream fork/join events per step.
 
-### 3.2 Zero-Extra-VRAM In-Place Split Layout & Pascal `__dp4a` Kernels ([src/moe_q8s.cuh](file:///mnt/storage_8tb_linux/python_projects/sfnx-qwen4-35b/src/moe_q8s.cuh))
+### 3.2 Zero-Extra-VRAM In-Place Split Layout & Pascal `__dp4a` Kernels ([src/moe_q8s.cuh](../src/moe_q8s.cuh))
 Inside the **exact same per-expert byte stride** (`gu_e`: `1,114,112 B`, `down_e`: `557,056 B` — **0 extra bytes VRAM**, 100% compatible with `ExpertCache` and `prefill.cu`), `Up::expert_rows2` and `Up::expert_cols` pack each expert matrix on host as `[int8_t q[nrows][ncols] | uint16_t d[nrows][ncols / 32]]`:
 - **`k_moe_gu_q8s` (`[512 × 2048]`):** 1 warp (32 lanes) per row holds the entire 2,048-element row across 4 back-to-back 128B-coalesced `int4` `__ldg` loads + 1 single 32B sector of `uint16_t` scales, reuses weights across all `j = 0..n-1` tokens in the job via 4× `__dp4a`, sums adjacent half-blocks in exact `int32` (`__shfl_xor_sync(..., 1)`), and fuses `shexp_down_blocks` (`sh_in = true`, eliminating all 40 stream fork/joins).
 - **`k_moe_down_q8s` (`[2048 × 256]`):** Half-warp (16 lanes) per row loads an **entire 256-byte row in ONE coalesced `int4` load**, with the two half-warps of each warp sharing **one exact 32-byte sector** of `uint16_t` scales; zero `part[]` SMEM (pure warp-shuffle reduction `o=8,4,2`), 32 rows/block (`PASSES=2`).
-- **`k_pf_moe_dp4a<GGML_TYPE_Q8_0>` ([src/moe_mma.cuh](file:///mnt/storage_8tb_linux/python_projects/sfnx-qwen4-35b/src/moe_mma.cuh)):** Upgraded to read `w.q8_split` via direct 128B-coalesced `int32` warp loads, bypassing `sm_x.raw` unaligned 16-bit reassembly.
+- **`k_pf_moe_dp4a<GGML_TYPE_Q8_0>` ([src/moe_mma.cuh](../src/moe_mma.cuh)):** Upgraded to read `w.q8_split` via direct 128B-coalesced `int32` warp loads, bypassing `sm_x.raw` unaligned 16-bit reassembly.
 - **Control-Candidate-Control `bench_step` (`C = 1024`):**
 
 | Verify Rows `T` | Legacy `Q8_0` (`ms`) | Split-`Q8S` `PRE=2` (`ms`) | **Split-`Q8S` `PRE=13` (`ms`)** | Speedup vs. Legacy |
@@ -136,7 +136,7 @@ On `coding_eval_v1`, inheriting `Qwen3.8-27B`'s `think_temperature: 0.9` with `m
 - Full `N=20` re-run at `T_think=0.6, pp=1.0, max_tokens=40960`: `15/20 (75.0%)` at **`med tg = 121.85 tok/s`** (peak `160.6 tok/s`, **`-28.1%` shorter wall time** `1,275.8s` vs `1,775.4s`). Across the two 1-shot runs + ablation, **all `20/20` problems passed**, confirming capability is intact while 3B-active MoE benefits from execution-verified repair loops.
 
 ### 4.2 `AIME 2024` (`N=10`, `T_think=0.6`, `budget=32768`, `max_tokens=40960`)
-Raw JSON: [results/qwen4_35b_aime2024.json](file:///mnt/storage_8tb_linux/python_projects/sfnx-qwen4-35b/results/qwen4_35b_aime2024.json)
+Raw JSON: [results/qwen4_35b_aime2024.json](../results/qwen4_35b_aime2024.json)
 
 | # | Problem | Status | Tokens | Decode (`tok/s`) | Close Mode | Wall (`s`) |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -153,7 +153,7 @@ Raw JSON: [results/qwen4_35b_aime2024.json](file:///mnt/storage_8tb_linux/python
 | **Total** | **`N=10`** | **`9/10 (90.0%)`** | `82,735` | **`155.85` med** | `8/10 nat` | `652.4s` (`EDAC CE=0`) |
 
 ### 4.3 `LiveCodeBench v5_v6` (`N=30` Stratified, `effort=auto`, `retries=2`, `max_tokens=40960`)
-Raw JSON: [results/qwen4_35b_livecodebench_v5v6.json](file:///mnt/storage_8tb_linux/python_projects/sfnx-qwen4-35b/results/qwen4_35b_livecodebench_v5v6.json)
+Raw JSON: [results/qwen4_35b_livecodebench_v5v6.json](../results/qwen4_35b_livecodebench_v5v6.json)
 
 | Difficulty | Total | `pass@1` | `repair@1` | `repair@2` | Notable Hard Solves (`32K` Think + Repair) |
 | --- | --- | --- | --- | --- | --- |
@@ -169,7 +169,7 @@ Raw JSON: [results/qwen4_35b_livecodebench_v5v6.json](file:///mnt/storage_8tb_li
 ## 5. Dual-Port Day-to-Day `:8098` Eval vs. Frontier Online Model Reference
 
 ### 5.1 Pure C11 Proxy Engineering (`bin/z420_devvault_proxy`)
-- **Footprint:** `103 KB` stripped C11 binary ([z420_devvault_proxy.c](file:///mnt/storage_8tb_linux/python_projects/sfnx-qwen4-35b/tools/z420_devvault_proxy.c), [z420_proxy_core.h](file:///mnt/storage_8tb_linux/python_projects/sfnx-qwen4-35b/tools/z420_proxy_core.h)), linked **solely to `libc.so.6`**, `0` warnings under `-Wall -Wextra -Werror`, `0` banned ISA ops, `OMP_NUM_THREADS=2 GGML_NUM_THREADS=2` on DevVault subprocesses.
+- **Footprint:** `103 KB` stripped C11 binary ([z420_devvault_proxy.c](../tools/z420_devvault_proxy.c), [z420_proxy_core.h](../tools/z420_proxy_core.h)), linked **solely to `libc.so.6`**, `0` warnings under `-Wall -Wextra -Werror`, `0` banned ISA ops, `OMP_NUM_THREADS=2 GGML_NUM_THREADS=2` on DevVault subprocesses.
 - **Features:**
   1. Static `OG-01..OG-23` Z420 ruleset preamble (fixed byte-identical prefix -> preserves `sfnx` KV prefix cache).
   2. Live DevVault v3.3 semantic RAG (`devvault search --json`, `~350–440 ms` cold / **`0.028 ms` LRU cache hit**).
@@ -177,7 +177,7 @@ Raw JSON: [results/qwen4_35b_livecodebench_v5v6.json](file:///mnt/storage_8tb_li
   4. Transparent streaming pass-through (`stream: true`) and diagnostic headers (`X-DevVault-Rules`, `X-DevVault-Rag`, `X-DevVault-Citations`, `X-DevVault-Ontology`, `X-DevVault-Syntax`, `X-DevVault-Repaired`).
 
 ### 5.2 8-Task HP Z420 Day-to-Day Evaluation (`:8098` vs. Frontier Online Model Reference)
-Raw JSON: [results/qwen4_35b_day_to_day_8098.json](file:///mnt/storage_8tb_linux/python_projects/sfnx-qwen4-35b/results/qwen4_35b_day_to_day_8098.json) (`max_tokens=16384`, `EDAC CE=0`)
+Raw JSON: [results/qwen4_35b_day_to_day_8098.json](../results/qwen4_35b_day_to_day_8098.json) (`max_tokens=16384`, `EDAC CE=0`)
 
 | Task | Category | `:8098` Wall `t/s` | Proxy Headers (`RAG / Ont / Syn / Repair`) | Frontier-Compared Quality Audit (10-pt Scale) |
 | --- | --- | --- | --- | --- |
@@ -199,7 +199,7 @@ Raw JSON: [results/qwen4_35b_day_to_day_8098.json](file:///mnt/storage_8tb_linux
 ### 6.1 Active Launchers & Config
 - **Race Server (`:8099`):** `env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY /mnt/storage_8tb_linux/python_projects/venvs/gbench/bin/python -u -m front.server --engine sfnx --config serve/sfnx-qwen4-35b-dflash2-z420.json`
 - **Day-to-Day Proxy (`:8098` -> `:8099`):** `/home/tom/projects/engines/dual_gpu_in_vram/sfnx_qwen4_35b_day_to_day_8098`
-- **Build Command:** `./z420_build_qwen4.sh` (`ARCH=61` now default in [Makefile](file:///mnt/storage_8tb_linux/python_projects/sfnx-qwen4-35b/Makefile#L50))
+- **Build Command:** `./z420_build_qwen4.sh` (`ARCH=61` now default in [Makefile](../Makefile#L50))
 
 ### 6.2 Dead Ends & Guardrails Discovered This Session
 1. **Unsplit `block_q8_0` Routed MoE Fallback:** Cost `+6.2–9.1 ms/row` (`93.9 tok/s` ceiling). Replaced with zero-extra-VRAM in-place Split-`Q8S` (`src/moe_q8s.cuh`) + `sh_in` fusion -> **`160.0 tok/s` (`+70.4%`)**.

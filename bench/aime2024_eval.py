@@ -117,7 +117,6 @@ def parse_aime_int(content: str) -> int | None:
 def load_aime2024(limit: int) -> list[dict]:
     os.environ.setdefault("HF_HUB_OFFLINE", "1")
     os.environ.setdefault("HF_DATASETS_OFFLINE", "1")
-    os.environ.setdefault("HF_HOME", "/mnt/storage_8tb_linux/downloads/hf_cache")
     import datasets
 
     ds = datasets.load_dataset("AI-MO/aimo-validation-aime", split="train")
@@ -162,7 +161,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--base-url", default="http://127.0.0.1:8099/v1")
     ap.add_argument("--model-label", default="qwen4-35b-a3b-uncensored-q8_0-dflash2-z420")
-    ap.add_argument("--server-log", default="/mnt/storage_8tb_linux/python_projects/sfnx-qwen4-35b/serve/sfnx-qwen4-35b-dflash2-z420.log")
+    ap.add_argument("--server-log", default="serve/sfnx-qwen4-35b-q4k-race-2gpu.log")
     ap.add_argument("--limit", type=int, default=10)
     ap.add_argument("--temperature", type=float, default=0.6)
     ap.add_argument("--think-temperature", type=float, default=0.6)
