@@ -341,6 +341,11 @@ Engine::~Engine() {
             if (s.exec) cudaGraphExecDestroy(s.exec);
 #endif
     }
+    if (!cb_.empty()) phase_trace_report(*cb_[0]);
+    if (!cb_.empty() && cb_[0]->pt_trace) {
+        delete cb_[0]->pt_trace;
+        cb_[0]->pt_trace = nullptr;
+    }
 #if !FNX_27B
     if (cpu_pool_) {
         if (env_flag("FNX_PF_TIMING") || env_flag("FNX_STATS")) log_cpu_pool_stats("engine");
@@ -758,6 +763,24 @@ std::vector<int> Engine::verify(const std::vector<int>& tokens) {
         dump_dev("R0", -1, cb_[0]->R, T, ROW_W);
         enqueue(T, true);
         each(download);
+    } else if (phase_trace_enabled()) {
+        const auto l0 = std::chrono::steady_clock::now();
+        const unsigned tag = (unsigned) h_.ctl[1];
+        if (late) {
+            std::fill(h_.err, h_.err + NCARD, 0u);
+            __atomic_store_n(h_.ngram_flag, ~tag, __ATOMIC_RELEASE);
+        }
+        try {
+            each(upload);
+            enqueue(T, false);
+            each(download);
+            last_launch_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - l0).count();
+            if (late) ngram_rows_late(T, pos_, tok_at, tag);
+        } catch (...) {
+            if (!late) throw;
+            late_err = std::current_exception();
+            __atomic_store_n(h_.ngram_flag, tag ^ NGRAM_ABORT, __ATOMIC_RELEASE);
+        }
     } else {
         const std::vector<int> key = graph_key({cur_});
         if (cb_[0]->win_graphs[T].key != key || !cb_[0]->win_graphs[T].exec) {   // capturing queues no work
@@ -830,6 +853,7 @@ std::vector<int> Engine::verify(const std::vector<int>& tokens) {
         last_card_ms[c] = ms;
     });
     if (const char* e = window_error(err, false)) throw std::runtime_error(std::string("window: ") + e);
+    if (!dump && cb_[0]->pt_trace) phase_trace_finish(*cb_[0], T, last_card_ms[0]);
     std::vector<int> out(T);
     for (int t = 0; t < T; ++t) {
         int best = 0;

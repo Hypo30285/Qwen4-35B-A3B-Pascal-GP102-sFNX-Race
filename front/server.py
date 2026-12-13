@@ -2392,7 +2392,7 @@ def classify_reasoning_effort(messages, default_budget: int = 24576) -> tuple[st
 
 
 class Service:
-    def __init__(self, engine: Engine, tokenizer, template: ChatTemplate, model_name: str = "qwen3.8-flash-next",
+    def __init__(self, engine: Engine, tokenizer, template: ChatTemplate, model_name: str = "qwen4-35b-a3b-pascal-gp102",
                  vision: Vision | None = None, sampling_defaults: dict | None = None,
                  fit_max_tokens: bool = True):
         self.engine, self.tok, self.template, self.model, self.vision = engine, tokenizer, template, model_name, vision
@@ -5126,7 +5126,7 @@ def check_request_sampling(req) -> None:
 # run config's `sampling` block says otherwise.  Greedy is only for a request or config that asks for temperature 0.
 # min_p 0, repetition_penalty 1 and presence_penalty 0 are the engine's own "off", so they are not listed.
 MODEL_CARD_SAMPLING = {
-    # Qwen3.8-Flash-Next (and Gyro, the same base model)
+    # Qwen4 / Qwen3.8 MoE (qwen4exp family)
     "qwen4exp": {"thinking": {"temperature": 1.0, "top_p": 0.95, "top_k": 20},
                  "instruct": {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "presence_penalty": 1.5}},
 }
@@ -5140,7 +5140,7 @@ def model_card_sampling(arch, thinking) -> dict:
 
 def default_model_name(cfg: dict) -> str:
     """The config's "model_name", else the model's own."""
-    return cfg.get("model_name") or "qwen3.8-flash-next"
+    return cfg.get("model_name") or "qwen4-35b-a3b-pascal-gp102"
 
 
 def main(argv=None) -> int:

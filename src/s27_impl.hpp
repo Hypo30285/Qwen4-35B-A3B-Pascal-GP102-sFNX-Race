@@ -155,5 +155,8 @@ inline const char* window_error(unsigned err, bool draft) {
 // the next window reads
 std::vector<std::pair<char*, size_t>> state_pieces(CardBuf& b, const CardW& w, bool mtp, int pos, bool kv, unsigned hist_half,
                                                    const std::vector<int>& pages);
+inline bool phase_trace_enabled() { return false; }
+inline void phase_trace_finish(CardBuf&, int, double) {}
+inline void phase_trace_report(const CardBuf&) {}
 
 }  // namespace fnx

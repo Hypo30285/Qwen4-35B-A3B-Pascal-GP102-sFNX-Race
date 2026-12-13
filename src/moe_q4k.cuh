@@ -153,4 +153,227 @@ void gu_q4k_launch(int T, const MoeW& w, const Job* jobs, const int* njobs, int 
     }
 }
 
+// ---------------------------------------------------------------- Q4_K routed down projection (Pascal sm_61 __dp4a)
+// 4 lanes per output row (one 64-value Q4_K group per lane: sub-blocks 2*lane4 and 2*lane4+1) -> 64 rows per block.
+// On Qwen4-35B 2-card (ffs = 256), each row is exactly one 144-byte block_q4_K, loaded once into registers (3x uint4)
+// and reused across all n tokens in the job against 16-byte aligned int8 activations + exact FP32 sub-block sums in SMEM.
+constexpr int Q4DN_THREADS = 256, Q4DN_LPR = 4, Q4DN_ROWS = Q4DN_THREADS / Q4DN_LPR;   // 64 rows per block
+
+__device__ __align__(16) int8_t g_moe_q4_hq[MAXT * TOPK * FF_CARD_MAX];
+__device__ float g_moe_q4_hd[MAXT * TOPK * (FF_CARD_MAX / 32)];
+__device__ float g_moe_q4_hs[MAXT * TOPK * (FF_CARD_MAX / 32)];
+
+__global__ void k_moe_h_q4k(const float* __restrict__ gu, int ffs, int npairs) {
+    const int nb = ffs >> 5;
+    const int q = blockIdx.x * (blockDim.x >> 5) + (threadIdx.x >> 5);
+    const int lane = threadIdx.x & 31;
+    if (q >= npairs * nb) return;
+    const int e = q / nb, b = q % nb;
+    const float* g = gu + (size_t) e * 2 * ffs;
+    const float xi = silu_(g[b * 32 + lane]) * g[ffs + b * 32 + lane];
+    const float amax = wmax(fabsf(xi)), sm = wsum(xi);
+    const float d = amax / 127.0f;
+    g_moe_q4_hq[(size_t) e * ffs + b * 32 + lane] = amax == 0.0f ? 0 : (int8_t) roundf(xi / d);
+    if (lane == 0) {
+        g_moe_q4_hd[(size_t) e * nb + b] = __half2float(__float2half(d));
+        g_moe_q4_hs[(size_t) e * nb + b] = sm;
+    }
+}
+
+__device__ __forceinline__ float q4dn_group_dot(const uint4& q0, const uint4& q1, float wd0, float wd1, float wm0, float wm1,
+                                                const int8_t* __restrict__ hp, float d8l, float d8h, float sxl, float sxh) {
+    const int4 al0 = *reinterpret_cast<const int4*>(hp);
+    const int4 al1 = *reinterpret_cast<const int4*>(hp + 16);
+    const int4 ah0 = *reinterpret_cast<const int4*>(hp + 32);
+    const int4 ah1 = *reinterpret_cast<const int4*>(hp + 48);
+    int dl = 0, dh = 0;
+    dl = __dp4a((int) (q0.x & 0x0F0F0F0Fu), al0.x, dl);
+    dl = __dp4a((int) (q0.y & 0x0F0F0F0Fu), al0.y, dl);
+    dl = __dp4a((int) (q0.z & 0x0F0F0F0Fu), al0.z, dl);
+    dl = __dp4a((int) (q0.w & 0x0F0F0F0Fu), al0.w, dl);
+    dl = __dp4a((int) (q1.x & 0x0F0F0F0Fu), al1.x, dl);
+    dl = __dp4a((int) (q1.y & 0x0F0F0F0Fu), al1.y, dl);
+    dl = __dp4a((int) (q1.z & 0x0F0F0F0Fu), al1.z, dl);
+    dl = __dp4a((int) (q1.w & 0x0F0F0F0Fu), al1.w, dl);
+    dh = __dp4a((int) ((q0.x >> 4) & 0x0F0F0F0Fu), ah0.x, dh);
+    dh = __dp4a((int) ((q0.y >> 4) & 0x0F0F0F0Fu), ah0.y, dh);
+    dh = __dp4a((int) ((q0.z >> 4) & 0x0F0F0F0Fu), ah0.z, dh);
+    dh = __dp4a((int) ((q0.w >> 4) & 0x0F0F0F0Fu), ah0.w, dh);
+    dh = __dp4a((int) ((q1.x >> 4) & 0x0F0F0F0Fu), ah1.x, dh);
+    dh = __dp4a((int) ((q1.y >> 4) & 0x0F0F0F0Fu), ah1.y, dh);
+    dh = __dp4a((int) ((q1.z >> 4) & 0x0F0F0F0Fu), ah1.z, dh);
+    dh = __dp4a((int) ((q1.w >> 4) & 0x0F0F0F0Fu), ah1.w, dh);
+    return fmaf(wm0, sxl, fmaf(wm1, sxh, fmaf(wd0 * d8l, (float) dl, (wd1 * d8h) * (float) dh)));
+}
+
+__device__ __forceinline__ void q4dn_row(const char* __restrict__ we, size_t row_a, int ffs, int nb, int row, int nrows,
+                                         int lane4, int n, const int8_t* __restrict__ hq, const float* __restrict__ hd,
+                                         const float* __restrict__ hs, const int* outs, float* __restrict__ out) {
+    const bool live = row < nrows;
+    const char* wrow = live ? (we + (size_t) row * row_a) : nullptr;
+    if (ffs == 256) {
+        uint4 hdr{}, q0{}, q1{};
+        float wd0 = 0.f, wd1 = 0.f, wm0 = 0.f, wm1 = 0.f;
+        if (live) {
+            hdr = __ldg(reinterpret_cast<const uint4*>(wrow));
+            q0 = __ldg(reinterpret_cast<const uint4*>(wrow + 16 + 32 * lane4));
+            q1 = __ldg(reinterpret_cast<const uint4*>(wrow + 32 + 32 * lane4));
+            const float d = __half2float(__ushort_as_half((uint16_t) (hdr.x & 0xFFFFu)));
+            const float dmin = __half2float(__ushort_as_half((uint16_t) (hdr.x >> 16)));
+            float sc0, m0, sc1, m1;
+            q4k_scale_min(hdr, 2 * lane4, sc0, m0);
+            q4k_scale_min(hdr, 2 * lane4 + 1, sc1, m1);
+            wd0 = d * sc0;
+            wd1 = d * sc1;
+            wm0 = -(dmin * m0);
+            wm1 = -(dmin * m1);
+        }
+#pragma unroll 1
+        for (int j = 0; j < n; ++j) {
+            float v = 0.f;
+            if (live) {
+                const int sb = j * 8 + 2 * lane4;
+                v = q4dn_group_dot(q0, q1, wd0, wd1, wm0, wm1, hq + j * 256 + lane4 * 64,
+                                   hd[sb], hd[sb + 1], hs[sb], hs[sb + 1]);
+            }
+            v += __shfl_xor_sync(0xffffffffu, v, 2);
+            v += __shfl_xor_sync(0xffffffffu, v, 1);
+            if (live && lane4 == 0) out[(size_t) outs[j] * nrows + row] = v;
+        }
+    } else {
+        const int nblk = ffs >> 8;
+#pragma unroll 1
+        for (int j = 0; j < n; ++j) {
+            float acc = 0.f;
+            if (live) {
+                for (int b = 0; b < nblk; ++b) {
+                    const char* blk = wrow + (size_t) b * 144;
+                    const uint4 hdr = __ldg(reinterpret_cast<const uint4*>(blk));
+                    const uint4 q0 = __ldg(reinterpret_cast<const uint4*>(blk + 16 + 32 * lane4));
+                    const uint4 q1 = __ldg(reinterpret_cast<const uint4*>(blk + 32 + 32 * lane4));
+                    const float d = __half2float(__ushort_as_half((uint16_t) (hdr.x & 0xFFFFu)));
+                    const float dmin = __half2float(__ushort_as_half((uint16_t) (hdr.x >> 16)));
+                    float sc0, m0, sc1, m1;
+                    q4k_scale_min(hdr, 2 * lane4, sc0, m0);
+                    q4k_scale_min(hdr, 2 * lane4 + 1, sc1, m1);
+                    const int sb = j * nb + b * 8 + 2 * lane4;
+                    acc += q4dn_group_dot(q0, q1, d * sc0, d * sc1, -(dmin * m0), -(dmin * m1),
+                                          hq + j * ffs + b * 256 + lane4 * 64,
+                                          hd[sb], hd[sb + 1], hs[sb], hs[sb + 1]);
+                }
+            }
+            acc += __shfl_xor_sync(0xffffffffu, acc, 2);
+            acc += __shfl_xor_sync(0xffffffffu, acc, 1);
+            if (live && lane4 == 0) out[(size_t) outs[j] * nrows + row] = acc;
+        }
+    }
+}
+
+template <bool PRE>
+__global__ void __launch_bounds__(Q4DN_THREADS) k_moe_down_q4k(MoeW w, const Job* __restrict__ jobs,
+                                                               const int* __restrict__ njobs,
+                                                               const float* __restrict__ gu, float* __restrict__ out) {
+    const int ji = blockIdx.y;
+    if (ji >= *njobs) return;
+    __shared__ Job jb;
+    __shared__ __align__(16) int8_t hq[MAXT * FF_CARD_MAX];
+    __shared__ float hd[MAXT * (FF_CARD_MAX / 32)];
+    __shared__ float hs[MAXT * (FF_CARD_MAX / 32)];
+    if (threadIdx.x == 0) jb = jobs[ji];
+    __syncthreads();
+    const int ffs = w.ncols, nb = ffs >> 5, n = jb.n;
+    if constexpr (PRE) {
+        const int v16 = ffs >> 4;
+        for (int q = threadIdx.x; q < n * v16; q += Q4DN_THREADS) {
+            const int j = q / v16, k = q % v16;
+            reinterpret_cast<int4*>(hq + j * ffs)[k] =
+                *reinterpret_cast<const int4*>(g_moe_q4_hq + (size_t) jb.y[j] * ffs + k * 16);
+        }
+        for (int q = threadIdx.x; q < n * nb; q += Q4DN_THREADS) {
+            const int j = q / nb, b = q % nb;
+            hd[j * nb + b] = g_moe_q4_hd[(size_t) jb.y[j] * nb + b];
+            hs[j * nb + b] = g_moe_q4_hs[(size_t) jb.y[j] * nb + b];
+        }
+    } else {
+        const int warp = threadIdx.x >> 5, lane = threadIdx.x & 31;
+        for (int q = warp; q < n * nb; q += Q4DN_THREADS >> 5) {
+            const int j = q / nb, b = q % nb;
+            const float* g = gu + (size_t) jb.y[j] * 2 * ffs;
+            const float xi = silu_(g[b * 32 + lane]) * g[ffs + b * 32 + lane];
+            const float amax = wmax(fabsf(xi)), sm = wsum(xi);
+            const float d = amax / 127.0f;
+            hq[j * ffs + b * 32 + lane] = amax == 0.0f ? 0 : (int8_t) roundf(xi / d);
+            if (lane == 0) {
+                hd[j * nb + b] = __half2float(__float2half(d));
+                hs[j * nb + b] = sm;
+            }
+        }
+    }
+    __syncthreads();
+    const char* we = moe_expert(w, jb.w);
+    const int row = blockIdx.x * Q4DN_ROWS + (threadIdx.x >> 2);
+    const int lane4 = threadIdx.x & 3;
+    q4dn_row(we, w.row_a, ffs, nb, row, w.nrows, lane4, n, hq, hd, hs, jb.out, out);
+}
+
+__global__ void __launch_bounds__(Q4DN_THREADS) k_moe_down_q4k_big(MoeW w, const BigJob* __restrict__ jobs,
+                                                                   const int* __restrict__ njobs,
+                                                                   const float* __restrict__ gu, float* __restrict__ out) {
+    const int ji = blockIdx.y;
+    if (ji >= *njobs) return;
+    __shared__ BigJob jb;
+    __shared__ __align__(16) int8_t hq[MAXT * FF_CARD_MAX];
+    __shared__ float hd[MAXT * (FF_CARD_MAX / 32)];
+    __shared__ float hs[MAXT * (FF_CARD_MAX / 32)];
+    load_bigjob(jb, jobs + ji);
+    const int ffs = w.ncols, nb = ffs >> 5;
+    const int warp = threadIdx.x >> 5, lane = threadIdx.x & 31;
+    const int row = blockIdx.x * Q4DN_ROWS + (threadIdx.x >> 2);
+    const int lane4 = threadIdx.x & 3;
+    const char* we = moe_expert(w, jb.w);
+#pragma unroll 1
+    for (int b0 = 0; b0 < jb.n; b0 += MAXT) {
+        const int n = min(MAXT, jb.n - b0);
+        for (int q = warp; q < n * nb; q += Q4DN_THREADS >> 5) {
+            const int j = q / nb, b = q % nb;
+            const float* g = gu + (size_t) jb.y[b0 + j] * 2 * ffs;
+            const float xi = silu_(g[b * 32 + lane]) * g[ffs + b * 32 + lane];
+            const float amax = wmax(fabsf(xi)), sm = wsum(xi);
+            const float d = amax / 127.0f;
+            hq[j * ffs + b * 32 + lane] = amax == 0.0f ? 0 : (int8_t) roundf(xi / d);
+            if (lane == 0) {
+                hd[j * nb + b] = __half2float(__float2half(d));
+                hs[j * nb + b] = sm;
+            }
+        }
+        __syncthreads();
+        q4dn_row(we, w.row_a, ffs, nb, row, w.nrows, lane4, n, hq, hd, hs, jb.out + b0, out);
+        __syncthreads();
+    }
+}
+
+inline void dn_q4k_launch(int T, const MoeW& w, const Job* jobs, const int* njobs, int njobs_max,
+                          const float* gu, float* out, cudaStream_t s) {
+    if (w.ncols < 256 || (w.ncols % 256) != 0 || w.ncols > FF_CARD_MAX || w.row_a != (size_t) (w.ncols / 256) * 144)
+        throw std::runtime_error("moe down q4_K: ffs must be a positive multiple of 256 within FF_CARD_MAX");
+    static const int pre_thresh = (int) env_int("FNX_MOE_DN_PRE", 13);
+    const dim3 grid((w.nrows + Q4DN_ROWS - 1) / Q4DN_ROWS, njobs_max);
+    if (T >= pre_thresh) {
+        if (njobs_max > MAXT * TOPK) throw std::runtime_error("moe down q4_K: more pairs than g_moe_q4_hq holds");
+        const int nh = njobs_max * (w.ncols >> 5);
+        k_moe_h_q4k<<<(nh + 7) / 8, 256, 0, s>>>(gu, w.ncols, njobs_max);
+        k_moe_down_q4k<true><<<grid, Q4DN_THREADS, 0, s>>>(w, jobs, njobs, gu, out);
+    } else {
+        k_moe_down_q4k<false><<<grid, Q4DN_THREADS, 0, s>>>(w, jobs, njobs, gu, out);
+    }
+}
+
+inline void dn_q4k_launch_big(const MoeW& w, const BigJob* jobs, const int* njobs, int njobs_cap,
+                              const float* gu, float* out, cudaStream_t s) {
+    if (w.ncols < 256 || (w.ncols % 256) != 0 || w.ncols > FF_CARD_MAX || w.row_a != (size_t) (w.ncols / 256) * 144)
+        throw std::runtime_error("moe down q4_K (big): ffs must be a positive multiple of 256 within FF_CARD_MAX");
+    const dim3 grid((w.nrows + Q4DN_ROWS - 1) / Q4DN_ROWS, njobs_cap);
+    k_moe_down_q4k_big<<<grid, Q4DN_THREADS, 0, s>>>(w, jobs, njobs, gu, out);
+}
+
 }  // namespace

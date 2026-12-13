@@ -825,18 +825,25 @@ struct Up {
         h.insert(h.end(), (const float*) t2.data, (const float*) t2.data + t2.ne[0] * t2.ne[1]);
         return put<float>(h.data(), h.size() * 4);
     }
-    // per expert: every row, input blocks [b0, b1) (down), expert-major
+    // per expert: every row, input columns [b0*32, b1*32) (down), expert-major.
+    // Supports both 32-value block types (Q8_0, Q4_0, Q5_1) and 256-value superblock types (Q4_K) whenever the
+    // column bounds align to ti.block (e.g. Qwen4-35B 2-card ffs = 256 = 1 Q4_K block).
     DW expert_cols(const Tensor& t, int b0, int b1, size_t& stride, const char** host_of = nullptr) {
-        const TypeInfo ti = block32(t);
+        const TypeInfo ti = type_info(t.type);
+        const int col0 = b0 * 32, col1 = b1 * 32;
+        if (col0 < 0 || col1 <= col0 || (col0 % ti.block) != 0 || (col1 % ti.block) != 0)
+            throw std::runtime_error(t.name + ": column slice [" + std::to_string(col0) + ", " + std::to_string(col1) +
+                                     ") is not aligned to block size " + std::to_string(ti.block));
+        const int kb0 = col0 / ti.block, kb1 = col1 / ti.block;
         DW w;
         w.type = t.type;
-        w.n_in = (b1 - b0) * ti.block;
+        w.n_in = col1 - col0;
         w.n_out = (int) t.ne[1];
-        w.row_bytes = (size_t) (b1 - b0) * ti.bytes;
+        w.row_bytes = (size_t) (kb1 - kb0) * ti.bytes;
         stride = (size_t) w.n_out * w.row_bytes;
         const size_t src_row = t.row_bytes(), src_mat = (size_t) t.ne[1] * src_row;
-        if (b0 < 0 || b1 <= b0 || (size_t) b1 * ti.bytes > src_row)
-            throw std::runtime_error(t.name + ": blocks [" + std::to_string(b0) + ", " + std::to_string(b1) + ") asked for, a row has " +
+        if ((size_t) kb1 * ti.bytes > src_row)
+            throw std::runtime_error(t.name + ": blocks [" + std::to_string(kb0) + ", " + std::to_string(kb1) + ") asked for, a row has " +
                                      std::to_string(src_row / ti.bytes));
         std::vector<uint8_t> tmp;
         const size_t bytes = (size_t) t.ne[2] * stride;
@@ -845,13 +852,13 @@ struct Up {
                               (((size_t) w.n_out * (size_t) w.n_in) % 16 == 0) && (stride % 16 == 0);
         if (do_split) {
             w.q8_split = true;
-            const int nb = b1 - b0;
+            const int nb = kb1 - kb0;
             const size_t q_bytes = (size_t) w.n_out * (size_t) w.n_in;
             for (int64_t e = 0; e < t.ne[2]; ++e) {
                 uint8_t* q_dst = &h[e * stride];
                 uint16_t* d_dst = reinterpret_cast<uint16_t*>(q_dst + q_bytes);
                 for (int r = 0; r < w.n_out; ++r) {
-                    const uint8_t* src = t.data + e * src_mat + (size_t) r * src_row + (size_t) b0 * ti.bytes;
+                    const uint8_t* src = t.data + e * src_mat + (size_t) r * src_row + (size_t) kb0 * ti.bytes;
                     uint8_t* qr = q_dst + (size_t) r * w.n_in;
                     uint16_t* dr = d_dst + (size_t) r * nb;
                     for (int b = 0; b < nb; ++b) {
@@ -863,7 +870,7 @@ struct Up {
         } else {
             for (int64_t e = 0; e < t.ne[2]; ++e)
                 for (int r = 0; r < w.n_out; ++r)
-                    std::memcpy(&h[e * stride + (size_t) r * w.row_bytes], t.data + e * src_mat + (size_t) r * src_row + (size_t) b0 * ti.bytes, w.row_bytes);
+                    std::memcpy(&h[e * stride + (size_t) r * w.row_bytes], t.data + e * src_mat + (size_t) r * src_row + (size_t) kb0 * ti.bytes, w.row_bytes);
         }
         place(w, h, bytes, stride, host_of);
         return w;
@@ -1128,8 +1135,11 @@ void load_card(Stager& st, CardW& c, int card_idx, const std::vector<std::vector
                 throw std::runtime_error(gt.name + " and " + ut.name + " do not stack");
             Up::row_range(gt, c.ff0, c.ff1);
             Up::row_range(ut, c.ff0, c.ff1);
-            const TypeInfo dti = block32(dt);
-            const int b0 = c.ff0 / 32, b1 = c.ff1 / 32;
+            const TypeInfo dti = type_info(dt.type);
+            if (c.ff0 < 0 || c.ff1 <= c.ff0 || (c.ff0 % dti.block) != 0 || (c.ff1 % dti.block) != 0)
+                throw std::runtime_error(dt.name + ": column slice [" + std::to_string(c.ff0) + ", " + std::to_string(c.ff1) +
+                                         ") is not aligned to block size " + std::to_string(dti.block));
+            const int b0 = c.ff0 / dti.block, b1 = c.ff1 / dti.block;
             const size_t d_src_row = dt.row_bytes();
             if (b0 < 0 || b1 <= b0 || (size_t) b1 * dti.bytes > d_src_row)
                 throw std::runtime_error(dt.name + ": blocks [" + std::to_string(b0) + ", " + std::to_string(b1) + ") out of bounds");

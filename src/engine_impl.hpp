@@ -127,6 +127,15 @@ struct CardBuf {
     unsigned long long* route_trace_len = nullptr;
     unsigned long long route_trace_cap = 0;
     int* cache_list = nullptr;       // moe_cache's scratch (with an ExpertCache)
+    struct PhaseTrace {
+        static constexpr int N_EV = 1 + NL * 8 + 1;
+        cudaEvent_t ev[N_EV] = {};
+        double ms_t1[10] = {};
+        double ms_tp[10] = {};
+        int calls_t1 = 0, calls_tp = 0;
+        long long rows_tp = 0;
+    };
+    PhaseTrace* pt_trace = nullptr;  // FNX_PHASE_TRACE=1, card 0 only (nullptr when off)
     // FNX_PREFETCH_PROBE=1, card 0: layer l + 1's router on layer l's FFN input, its top 10 per row (guess [NL][MAXT *
     // TOPK]) scored against layer l + 1's picks (cnt [7]: probe_counts)
     float* probe_logits = nullptr;
@@ -188,5 +197,8 @@ inline const char* window_error(unsigned err, bool draft) {
 // next window reads
 std::vector<std::pair<char*, size_t>> state_pieces(CardBuf& b, const CardW& w, bool mtp, int pos, bool kv, unsigned hist_half,
                                                    const std::vector<int>& pages);
+bool phase_trace_enabled();
+void phase_trace_finish(CardBuf& b, int T, double total_gpu_ms);
+void phase_trace_report(const CardBuf& b);
 
 }  // namespace fnx

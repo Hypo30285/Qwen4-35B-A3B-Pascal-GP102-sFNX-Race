@@ -1,5 +1,5 @@
-// The Engine (engine.hpp) for Qwen3.8-Flash-Next: its layers, its embeddings and its expert arena; what both models'
-// engines share is engine_common.cu's (engine_parts.hpp).
+// The Engine (engine.hpp) for Qwen4-35B-A3B & Qwen3.8-Flash-Next (qwen4exp): layers, embeddings, expert arena;
+// common multi-card orchestration lives in engine_common.cu (engine_parts.hpp).
 #include <cstdlib>
 #include "sm61_compat.cuh"   // Z420 sm61-port
 #include "engine.hpp"
@@ -231,6 +231,13 @@ Engine::Engine(Model& m, int max_ctx, int lanes) : m_(m), max_ctx_(max_ctx) {
         if (c == 0 && env_flag("FNX_ROUTE_COUNT")) {
             b->route_cnt = dalloc<unsigned>((size_t) 2 * NL * NEXP);
             ck(cudaMemset(b->route_cnt, 0, (size_t) 2 * NL * NEXP * sizeof(unsigned)), "route counts");
+        }
+        if (c == 0 && phase_trace_enabled()) {
+            b->pt_trace = new CardBuf::PhaseTrace();
+            for (int k = 0; k < CardBuf::PhaseTrace::N_EV; ++k) {
+                ck(cudaEventCreate(&b->pt_trace->ev[k]), "phase trace event");
+                own_event(b->pt_trace->ev[k]);
+            }
         }
         if (const long long tr = env_int("FNX_ROUTE_TRACE", 0); c == 0 && tr > 0) {
             b->route_trace_cap = (unsigned long long) tr * 1000000ull;
@@ -998,7 +1005,9 @@ void Engine::attention(int T, CardBuf& b, const CardW& w, const LayerW& L, uint1
 // the weighted sum across the cards into b.bo_f
 void Engine::ffn_half(int T, int call, CardBuf& b, const CardW& w, const LayerW& L, float* R, const int* ctl, int lyr) {
     const int P = T * TOPK, ffs = w.ff1 - w.ff0;
+    const bool trace_lyr = b.pt_trace && lyr >= 0 && lyr < NL;
     hc_read(R, b.bo_a, b.inj_a, L.hc_norm[1], L.hc_down[1], L.hc_up[1], L.hc_inj[1], m_.eps, b.mixed, b.inj_f, b.hcs, b.ring.err, T, b.st, b.xq);
+    if (trace_lyr) ck(cudaEventRecord(b.pt_trace->ev[1 + lyr * 8 + 3], b.st), "pt hc_ffn");
     // the shared expert (rows P + t of part): its gate|up in the router's launch and its swiglu and down in the routed
     // gate|up's (Q4_K/Q6_K/split-Q8_0 experts), else on the second stream (a fork and a join cost ~5 us more than the launches' blocks)
     const bool sh_in = (L.gu_e.type == T_Q4_K || L.gu_e.type == T_Q6_K || (L.gu_e.type == T_Q8_0 && L.gu_e.q8_split)) &&
@@ -1041,8 +1050,10 @@ void Engine::ffn_half(int T, int call, CardBuf& b, const CardW& w, const LayerW&
             if (live) moe_cache(l, L.gu_e_stride, L.down_e_stride, w.ec, b.cache_list, b.st, plan_in_router ? nullptr : b.jobs_gu, b.njobs);
         }
     }
+    if (trace_lyr) ck(cudaEventRecord(b.pt_trace->ev[1 + lyr * 8 + 4], b.st), "pt router");
     if (sh_in) moe_gate_up(L.gu_e, L.gu_e_stride, b.jobs_gu, b.njobs, P, b.xq, b.gu, b.st, &L.sh_down.s, ffs, b.sh_gu, b.part + (size_t) P * N);
     else moe_gate_up(L.gu_e, L.gu_e_stride, b.jobs_gu, b.njobs, P, b.xq, b.gu, b.st);
+    if (trace_lyr) ck(cudaEventRecord(b.pt_trace->ev[1 + lyr * 8 + 5], b.st), "pt moe_gu");
     moe_down(L.down_e, L.down_e_stride, b.jobs_dn, b.njobs, P, b.gu, b.part, b.st);
     if (!sh_in) ck(cudaStreamWaitEvent(b.st, b.join, 0), "join wait");
     RingMoe m;
@@ -1053,7 +1064,9 @@ void Engine::ffn_half(int T, int call, CardBuf& b, const CardW& w, const LayerW&
         wc_bridge_wait_merge(cpu_pool_->device_slot(), ctl, lyr, T, b.cold_out, b.ring.err, b.st);
         m.cold_out = b.cold_out;
     }
+    if (trace_lyr) ck(cudaEventRecord(b.pt_trace->ev[1 + lyr * 8 + 6], b.st), "pt moe_dn");
     ring_sum(b.ring, b.bo_f, T, (const unsigned*) (ctl + 1), call, b.st, m);
+    if (trace_lyr) ck(cudaEventRecord(b.pt_trace->ev[1 + lyr * 8 + 7], b.st), "pt ring_moe");
 }
 
 template <class DenseFn>
@@ -1088,6 +1101,11 @@ void Engine::enqueue(int T, bool dumps) {
         if (dumps) dump_dev(name, layer, p, T, n);
     };
     const bool late = ngram_late();
+    const bool do_pt = !dumps && cb_[0]->pt_trace != nullptr;
+    if (do_pt) {
+        ck(cudaSetDevice(cb_[0]->dev), "set");
+        ck(cudaEventRecord(cb_[0]->pt_trace->ev[0], cb_[0]->st), "pt start");
+    }
     for (int l = 0; l < NL; ++l) {
         const bool pending = l > 0;
         // ---- attention half
@@ -1114,6 +1132,7 @@ void Engine::enqueue(int T, bool dumps) {
                 ck(cudaMemcpyAsync(b.df->taps[df_->tap_slot[l]], b.mixed, (size_t) T * N * sizeof(float), cudaMemcpyDeviceToDevice, b.st),
                    "dflash2 tap");
 #endif
+            if (do_pt && c == 0) ck(cudaEventRecord(b.pt_trace->ev[1 + l * 8 + 0], b.st), "pt hc_attn");
             if (!is_attn(l)) {
                 const int nv = w.nv(), ch = w.conv_ch();
                 // ab beside qkvz in one launch (a fork and a join: ~5 us more; compiled for 4096..8191 rows)
@@ -1133,7 +1152,9 @@ void Engine::enqueue(int T, bool dumps) {
             } else {
                 attention(T, b, w, L, b.kc[l], b.vc[l], b.ctl, b.qsa_ring[l], b.qsa_pooled[l], 128 + l);
             }
+            if (do_pt && c == 0) ck(cudaEventRecord(b.pt_trace->ev[1 + l * 8 + 1], b.st), "pt mixer");
             ring_sum(b.ring, b.bo_a, T, (const unsigned*) (b.ctl + 1), call, b.st);
+            if (do_pt && c == 0) ck(cudaEventRecord(b.pt_trace->ev[1 + l * 8 + 2], b.st), "pt ring_attn");
         });
         ++call;
         dd("hc_mixed", l, cb_[0]->mixed, N);
@@ -1149,6 +1170,7 @@ void Engine::enqueue(int T, bool dumps) {
     // ---- head: the final mixer (no injection) with the last write folded in, then this card's vocabulary
     each([&](int c, CardBuf& b, const CardW& w) {
         lm_head_pass(b, w, eps, T, [&] { dense(w.out, b.xq, b.head_logits, b, T); });
+        if (do_pt && c == 0) ck(cudaEventRecord(b.pt_trace->ev[1 + NL * 8], b.st), "pt lm_head");
     });
     dd("result_norm", -1, cb_[0]->mixed, N);
 }
@@ -1424,6 +1446,71 @@ void Engine::mtp_enqueue(int T) {
             argmax(b.mtp_logits, mc.dv1 - mc.dv0, T, mc.dv0, b.mtp_bv, b.mtp_bi, b.am_keys, b.ring.err, b.st);
         }
     }
+}
+
+bool phase_trace_enabled() {
+    static const bool on = env_flag("FNX_PHASE_TRACE");
+    return on;
+}
+
+void phase_trace_finish(CardBuf& b, int T, double total_gpu_ms) {
+    if (!b.pt_trace) return;
+    ck(cudaSetDevice(b.dev), "pt set");
+    CardBuf::PhaseTrace& pt = *b.pt_trace;
+    double* acc = (T == 1) ? pt.ms_t1 : pt.ms_tp;
+    auto add_dt = [&](int idx, int e0, int e1) {
+        float dt = 0.f;
+        ck(cudaEventElapsedTime(&dt, pt.ev[e0], pt.ev[e1]), "pt elapsed");
+        acc[idx] += (double) dt;
+    };
+    for (int l = 0; l < NL; ++l) {
+        const int prev_end = (l == 0) ? 0 : (1 + (l - 1) * 8 + 7);
+        const int base = 1 + l * 8;
+        add_dt(0, prev_end, base + 0);              // hc_pre_norm (attn + ple/tap)
+        add_dt(is_attn(l) ? 2 : 1, base + 0, base + 1);   // gdn_ssm vs attn_gqa
+        add_dt(3, base + 1, base + 2);              // ring_attn
+        add_dt(0, base + 2, base + 3);              // hc_pre_norm (ffn)
+        add_dt(4, base + 3, base + 4);              // router
+        add_dt(5, base + 4, base + 5);              // moe_gu
+        add_dt(6, base + 5, base + 6);              // moe_dn
+        add_dt(7, base + 6, base + 7);              // ring_moe
+    }
+    add_dt(8, 1 + (NL - 1) * 8 + 7, 1 + NL * 8);    // lm_head
+    acc[9] += total_gpu_ms;
+    if (T == 1) ++pt.calls_t1;
+    else {
+        ++pt.calls_tp;
+        pt.rows_tp += T;
+    }
+}
+
+void phase_trace_report(const CardBuf& b) {
+    if (!b.pt_trace) return;
+    const CardBuf::PhaseTrace& pt = *b.pt_trace;
+    auto dump_bucket = [&](const char* label, const double* acc, int calls, double avg_T) {
+        if (calls <= 0) return;
+        double phase_sum = 0.0;
+        for (int i = 0; i < 9; ++i) phase_sum += acc[i];
+        const double inv = 1.0 / (double) calls;
+        const double tot = acc[9] * inv;
+        const double psum = phase_sum * inv;
+        std::fprintf(stderr, "=== FNX_PHASE_TRACE %s (calls=%d avg_T=%.2f total_gpu=%.3f ms/step, sum_phases=%.3f ms/step) ===\n",
+                     label, calls, avg_T, tot, psum);
+        static const char* names[9] = {
+            "hc_pre_norm", "gdn_ssm", "attn_gqa", "ring_attn", "router", "moe_gu", "moe_dn", "ring_moe", "lm_head"
+        };
+        static const int div_layers[9] = {NL, NL - NL / 4, NL / 4, NL, NL, NL, NL, NL, 1};
+        for (int i = 0; i < 9; ++i) {
+            const double m = acc[i] * inv;
+            const double pct = psum > 0.0 ? (100.0 * m / psum) : 0.0;
+            const double us_l = (m * 1000.0) / (double) div_layers[i];
+            std::fprintf(stderr, "  %-12s : %6.3f ms/step (%5.1f%%)  [%6.1f us/call across %2d]\n",
+                         names[i], m, pct, us_l, div_layers[i]);
+        }
+    };
+    dump_bucket("T=1", pt.ms_t1, pt.calls_t1, 1.0);
+    if (pt.calls_tp > 0)
+        dump_bucket("VERIFY(T>1)", pt.ms_tp, pt.calls_tp, (double) pt.rows_tp / (double) pt.calls_tp);
 }
 
 }  // namespace fnx

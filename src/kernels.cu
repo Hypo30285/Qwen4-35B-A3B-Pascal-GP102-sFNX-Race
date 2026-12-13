@@ -2070,7 +2070,7 @@ void moe_mm(bool down, const DW& A, size_t sa, const Job* jobs, const int* njobs
     cudaStream_t s = (cudaStream_t) st;
     switch (A.type) {
         case T_Q4_K:
-            if (down) moe_launch<GGML_TYPE_Q4_K>(down, w, jobs, njobs, njobs_max, in, (float*) out, s, T);
+            if (down) dn_q4k_launch(T, w, jobs, njobs, njobs_max, (const float*) in, (float*) out, s);
             else gu_q4k_launch(T, w, jobs, njobs, njobs_max, (const block_q8_1*) in, (float*) out, s);
             break;
         case T_Q6_K:
@@ -2139,7 +2139,7 @@ void moe_mm_big(bool down, const DW& A, size_t sa, const BigJob* jobs, const int
     cudaStream_t s = (cudaStream_t) st;
     switch (A.type) {
         case T_Q4_K:
-            if (down) moe_launch_big<GGML_TYPE_Q4_K>(down, w, jobs, njobs, njobs_cap, in, (float*) out, s);
+            if (down) dn_q4k_launch_big(w, jobs, njobs, njobs_cap, (const float*) in, (float*) out, s);
             else {
                 if (w.ncols != N || w.row_a != (size_t) N / 256 * 144) throw std::runtime_error("moe gate|up q4_K: row layout");
                 k_moe_gu_q4k_big<<<dim3((w.nrows + Q4K_ROWS - 1) / Q4K_ROWS, njobs_cap), Q4K_THREADS, 0, s>>>(w, jobs, njobs,

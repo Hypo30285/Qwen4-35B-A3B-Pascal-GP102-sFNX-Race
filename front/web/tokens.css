@@ -25,7 +25,7 @@
   /* motion (derived) */
   --st-ease:cubic-bezier(.2,.7,.2,1); --st-dur:160ms;
 
-  /* color — light: the sphynx logo's skin, rose ears and nose, brown line and green eyes */
+  /* color — light theme surface, ink, and accent palette */
   --st-bg:#faf6f3;
   --st-surface:#ffffff;
   --st-surface-2:#f6efea;
