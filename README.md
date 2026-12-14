@@ -63,6 +63,8 @@ For workloads needing lower VRAM footprint (concurrent Worker Bee models on Dual
 | **Code Edit Decode (`ref/edit1.bin`)** | `209.2 tok/s` | **`234.2 tok/s`** (`239.5 tok/s` peak) | **`+11.9%`** |
 | **Prose Decode (`ref/prose1.bin`)** | `109.9 tok/s` | **`127.0 tok/s`** | **`+15.6%`** |
 | **AIME 2024 (`N=10`, `32K` think)** | `9/10 (90.0%)` @ `155.9 tok/s` | **`9/10 (90.0%)` @ `161.7 tok/s`** (`184.5` pk) | **Exact accuracy match** |
+| **`coding_eval_v1` (`N=20`, 1-shot)** | `15/20 (75.0%)` @ `121.9 tok/s` | **`16/20 (80.0%)` @ `129.9 tok/s`** (`T_think=0.6 / T_ans=0.0`) | **`+5.0 pts` (`+6.6%` faster)** |
+| **`coding_eval_v1` (`N=20`, Verified Repair `<=2`)** | — | **`20/20 (100.0%)` @ `122.1 tok/s`** (`pass@1=12, <=1=18, <=2=20`) | **Matches 27B Dense (`20/20`)** |
 
 ### Live 4-Model Concurrent Co-Residency Verified (`Q4_K` + 3 Worker Bees in 100% VRAM)
 
@@ -210,6 +212,58 @@ python3 -m venv .venv && .venv/bin/pip install regex jinja2 psutil
 
 ---
 
+## Testing Methods
+
+All accuracy and hardware-simulation benchmarks in this repository use execution-verified local harnesses against OpenAI-compatible `/v1/chat/completions` endpoints with Linux `EDAC CE` and `nvidia-smi` telemetry tracking.
+
+### Evaluation Harnesses & Verification Tools
+
+| Method / Script | Scope & Verification Mechanism |
+| :--- | :--- |
+| **[`bench/coding_eval_v1.py`](bench/coding_eval_v1.py)** | **20-problem execution-verified coding suite**: `10` Python Algorithms (`A_algo_py`), `5` Python Systems/Concurrency (`B_sys_py`), and `5` C++17 compiled with `g++ -O2 -std=c++17` (`C_cpp17`). Includes `--self-test` reference verification, OpenAI `/v1/chat/completions` testing, and `nvidia-smi` + `lm-sensors` + Linux `EDAC CE` logging. |
+| **[`bench/coding_eval_v1_repair.py`](bench/coding_eval_v1_repair.py)** + [`bench/accuracy_harness.py`](bench/accuracy_harness.py) | **Execution-verified self-repair wrapper (`<=2` retries)**: grades each solution via local execution and feeds the real traceback, `g++` compiler diagnostic, or assertion failure back to the model without hints, reporting `pass@1`, `repair<=1`, and `repair<=2`. |
+| **[`bench/livecodebench_eval.py`](bench/livecodebench_eval.py)** | Stratified `N=30` LiveCodeBench `v5_v6` execution harness (`10` Easy / `10` Medium / `10` Hard). |
+| **[`bench/aime2024_eval.py`](bench/aime2024_eval.py)** | `N=10` AIME 2024 exact integer answer verification harness. |
+| **[`tools/vram_balloon.cu`](tools/vram_balloon.cu)** | Physical CUDA `cudaMalloc()` VRAM-cap simulator used to hardware-verify `2× GTX 1080 Ti (11 GB)` operation on Dual P6000 (see [Testing Methodology](#testing-methodology-2-quadro-p6000-locked-to-11049-mibcard) above). |
+
+### Reproducing `coding_eval_v1`
+
+```bash
+# 1. Verify all 20 reference solutions & local Python/C++17 toolchain
+python3 bench/coding_eval_v1.py --self-test
+
+# 2. Run strict 1-shot coding_eval_v1 (N=20) against local sFNX :8099
+#    (split phase-aware sampling: server think_temperature=0.6, answer temperature=0.0)
+python3 bench/coding_eval_v1.py \
+  --base-url http://127.0.0.1:8099/v1 \
+  --model-label qwen4-35b-a3b-q4_k-dflash2-gp102 \
+  --engine sfnx --engine-bin bin/sfnx \
+  --temperature 0.0 --top-p 0.95 --presence-penalty 1.0 \
+  --thinking-budget 32768 --max-tokens 40960 \
+  --out-json results/qwen4_35b_q4k_coding_eval_v1_tuned.json
+
+# 3. Run execution-verified self-repair loop (max_retries=2)
+python3 bench/coding_eval_v1_repair.py \
+  --base-url http://127.0.0.1:8099/v1 \
+  --model-label qwen4-35b-a3b-q4_k-dflash2-gp102 \
+  --temperature 0.0 --think-temperature 0.9 --reasoning-effort auto \
+  --max-retries 2 \
+  --out-json results/qwen4_35b_q4k_coding_eval_v1_verified_repair.json
+```
+
+### Verified `coding_eval_v1` Results (`DRY=0.0`, `EDAC CE=0`)
+
+| Configuration | Pass Rate | Tracks (`A_algo_py`, `B_sys_py`, `C_cpp17`) | Median Decode | Wall Time | Raw Result JSON |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| **`Q8_0` (`T=0.6`, 1-shot)** | `15/20 (75.0%)` | `7/10`, `4/5`, `4/5` | `121.9 tok/s` | `1,275.8 s` | [`results/qwen4_35b_coding_eval_v1_t06.json`](results/qwen4_35b_coding_eval_v1_t06.json) |
+| **`Q4_K` Baseline (`think_T=0.6`, `ans_T=0.6`, 1-shot)** | `15/20 (75.0%)` | `7/10`, `4/5`, `4/5` | `127.4 tok/s` | `1,433.1 s` | [`results/qwen4_35b_q4k_coding_eval_v1_baseline.json`](results/qwen4_35b_q4k_coding_eval_v1_baseline.json) |
+| **`Q4_K` Split Greedy (`think_T=0.6`, `ans_T=0.0`, 1-shot)** | **`16/20 (80.0%)`** | `7/10`, **`5/5`**, `4/5` | **`129.9 tok/s`** | `1,324.7 s` | [`results/qwen4_35b_q4k_coding_eval_v1_tuned.json`](results/qwen4_35b_q4k_coding_eval_v1_tuned.json) |
+| **`Q4_K` Execution-Verified Self-Repair (`<=2`, `think_T=0.9`, `ans_T=0.0`)** | **`20/20 (100.0%)`** (`pass@1=12`, `<=1=18`, `<=2=20`) | **`10/10`**, **`5/5`**, **`5/5`** | `122.1 tok/s` *(1st att)* | `2,514.5 s` | [`results/qwen4_35b_q4k_coding_eval_v1_verified_repair.json`](results/qwen4_35b_q4k_coding_eval_v1_verified_repair.json) |
+
+> **Sampling & Reasoning Effort Notes:** Maintain `DRY = 0.0` (verified `0` ECC corrected errors across all runs). Keep `"reasoning_effort": "auto"` rather than hardcoded `"medium"` (which maps to Qwen4 native `"high"` and degrades accuracy via over-thinking).
+
+---
+
 ## Repository Map
 
 | Path | Description |
@@ -225,4 +279,5 @@ python3 -m venv .venv && .venv/bin/pip install regex jinja2 psutil
 | `docs/brand/gp102_race_banner.png`, `docs/brand/gp102_race_icon.png` | Custom Pascal `GP102` Dual-Die Race Engine hero banner & `512×512` desktop app icon |
 | `docs/MULTI_GPU_AND_MULTI_CLIENT_GUIDE.md`, `docs/AGENT_HARNESS_AND_VISION_GUIDE.md` | GP102 sizing, multi-client setup, zero-VRAM Vision & agentic harness guide (`OpenCode` / `Claude Code`) |
 | `docs/QWEN4_35B_SFNX_DFLASH2_Z420_DOSSIER.md` | Full engineering dossier, kernel telemetry & benchmark methodology |
+| `bench/coding_eval_v1.py`, `bench/coding_eval_v1_repair.py`, `bench/accuracy_harness.py`, `bench/livecodebench_eval.py`, `bench/aime2024_eval.py` | Execution-verified coding (`N=20` Python/C++17 + `<=2` self-repair), LiveCodeBench `v5_v6`, and AIME 2024 benchmark harnesses |
 | `results/` | Raw reproducible benchmark JSONs (`coding_eval_v1`, `AIME 2024 Q8_0/Q4_K`, `LiveCodeBench v5_v6`, `2× 1080 Ti VRAM sim`) |

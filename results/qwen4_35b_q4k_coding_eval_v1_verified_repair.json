@@ -1,0 +1,798 @@
+{
+  "model_label": "qwen4-35b-q4k-think09-verified-repair",
+  "model_id": "qwen4-35b-a3b-q4_k-dflash2-gp102",
+  "temperature": 0.0,
+  "think_temperature": 0.9,
+  "top_p": 0.95,
+  "top_k": 20,
+  "presence_penalty": 1.0,
+  "penalty_last_n": 4096,
+  "reasoning_effort": "auto",
+  "thinking_budget_tokens": 32768,
+  "max_tokens": 40960,
+  "max_retries": 2,
+  "total_problems": 20,
+  "pass_at_1": 12,
+  "pass_after_repair_1": 18,
+  "pass_after_repair_2": 20,
+  "median_first_tg_tps": 122.05,
+  "total_tokens": 285015,
+  "total_wall_s": 2514.51,
+  "edac_ce_delta": 0,
+  "hw_before": {
+    "gpus": [
+      {
+        "index": 0,
+        "name": "Quadro P6000",
+        "vram_used_mib": 14572.0,
+        "vram_free_mib": 9865.0,
+        "temp_c": 69.0,
+        "power_w": 70.03
+      },
+      {
+        "index": 1,
+        "name": "Quadro P6000",
+        "vram_used_mib": 14171.0,
+        "vram_free_mib": 10265.0,
+        "temp_c": 70.0,
+        "power_w": 72.6
+      }
+    ],
+    "cpu_pkg_c": 44.0,
+    "edac_ce": 0
+  },
+  "hw_after": {
+    "gpus": [
+      {
+        "index": 0,
+        "name": "Quadro P6000",
+        "vram_used_mib": 16740.0,
+        "vram_free_mib": 7697.0,
+        "temp_c": 74.0,
+        "power_w": 79.11
+      },
+      {
+        "index": 1,
+        "name": "Quadro P6000",
+        "vram_used_mib": 14175.0,
+        "vram_free_mib": 10260.0,
+        "temp_c": 73.0,
+        "power_w": 79.96
+      }
+    ],
+    "cpu_pkg_c": 44.0,
+    "edac_ce": 0
+  },
+  "problems": [
+    {
+      "passed": true,
+      "pass_at_1": false,
+      "pass_after_repair_1": true,
+      "pass_after_repair_2": true,
+      "attempts_used": 2,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": false,
+          "meta": {
+            "error_kind": "assertion_failed",
+            "error_detail": "Traceback (most recent call last):\n  File \"/tmp/eval_P01_weighted_intervals_78585zcw/eval_run.py\", line 72, in <module>\n    assert schedule_intervals([(2, 0, 3, 5), (1, 3, 6, 6)]) == (11, [1, 2])\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError"
+          },
+          "finish_reason": "stop",
+          "prompt_tokens": 309,
+          "completion_tokens": 5989,
+          "pp_tps": 840.6,
+          "tg_tps": 121.2,
+          "wall_s": 49.805
+        },
+        {
+          "attempt": 1,
+          "seed": 43,
+          "passed": true,
+          "meta": {
+            "error_kind": "pass",
+            "error_detail": ""
+          },
+          "finish_reason": "stop",
+          "prompt_tokens": 1426,
+          "completion_tokens": 14212,
+          "pp_tps": 1224.8,
+          "tg_tps": 118.1,
+          "wall_s": 121.495
+        }
+      ],
+      "total_tokens": 20201,
+      "total_wall_s": 171.3,
+      "first_tg_tps": 121.2,
+      "pid": "P01_weighted_intervals",
+      "track": "A_algo_py"
+    },
+    {
+      "passed": true,
+      "pass_at_1": false,
+      "pass_after_repair_1": false,
+      "pass_after_repair_2": true,
+      "attempts_used": 3,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": false,
+          "meta": {
+            "error_kind": "runtime_error",
+            "error_detail": "le \"/tmp/eval_P02_expr_eval_fg8c6yya/eval_run.py\", line 274, in eval_expr\n    tree = parser.parse_let()\n  File \"/tmp/eval_P02_expr_eval_fg8c6yya/eval_run.py\", line 115, in parse_let\n    tok = self._peek()\n  File \"/tmp/eval_P02_expr_eval_fg8c6yya/eval_run.py\", line 91, in _peek\n    if self._i < len(self.toks):\n       ^^^^^^^\nAttributeError: '_Parser' object has no attribute '_i'. Did you mean: 'i'?"
+          },
+          "finish_reason": "stop",
+          "prompt_tokens": 488,
+          "completion_tokens": 13469,
+          "pp_tps": 1099.3,
+          "tg_tps": 122.9,
+          "wall_s": 110.055
+        },
+        {
+          "attempt": 1,
+          "seed": 43,
+          "passed": false,
+          "meta": {
+            "error_kind": "runtime_error",
+            "error_detail": "r(\"(-2) ^ 2\") == 4\n           ~~~~~~~~~^^^^^^^^^^^^\n  File \"/tmp/eval_P02_expr_eval_thb_nh81/eval_run.py\", line 271, in eval_expr\n    parser = _Parser(_tokenize(expr))\n                     ~~~~~~~~~^^^^^^\n  File \"/tmp/eval_P02_expr_eval_thb_nh81/eval_run.py\", line 69, in _tokenize\n    raise ValueError(\"unexpected character %r at offset %d\" % (c, i))\nValueError: unexpected character '(' at offset 0"
+          },
+          "finish_reason": "stop",
+          "prompt_tokens": 3393,
+          "completion_tokens": 2573,
+          "pp_tps": 1162.1,
+          "tg_tps": 159.0,
+          "wall_s": 19.117
+        },
+        {
+          "attempt": 2,
+          "seed": 44,
+          "passed": true,
+          "meta": {
+            "error_kind": "pass",
+            "error_detail": ""
+          },
+          "finish_reason": "stop",
+          "prompt_tokens": 3061,
+          "completion_tokens": 3804,
+          "pp_tps": 1177.7,
+          "tg_tps": 131.0,
+          "wall_s": 31.657
+        }
+      ],
+      "total_tokens": 19846,
+      "total_wall_s": 160.829,
+      "first_tg_tps": 122.9,
+      "pid": "P02_expr_eval",
+      "track": "A_algo_py"
+    },
+    {
+      "passed": true,
+      "pass_at_1": false,
+      "pass_after_repair_1": true,
+      "pass_after_repair_2": true,
+      "attempts_used": 2,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": false,
+          "meta": {
+            "error_kind": "assertion_failed",
+            "error_detail": "Traceback (most recent call last):\n  File \"/tmp/eval_P03_exact_linear_solver_tz9eqnzo/eval_run.py\", line 91, in <module>\n    assert status == \"unique\" and sol == [Fraction(1), Fraction(2)]\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError"
+          },
+          "finish_reason": "stop",
+          "prompt_tokens": 327,
+          "completion_tokens": 6446,
+          "pp_tps": 885.0,
+          "tg_tps": 115.7,
+          "wall_s": 56.069
+        },
+        {
+          "attempt": 1,
+          "seed": 43,
+          "passed": true,
+          "meta": {
+            "error_kind": "pass",
+            "error_detail": ""
+          },
+          "finish_reason": "length",
+          "prompt_tokens": 1459,
+          "completion_tokens": 40960,
+          "pp_tps": 48.4,
+          "tg_tps": 119.8,
+          "wall_s": 372.049
+        }
+      ],
+      "total_tokens": 47406,
+      "total_wall_s": 428.118,
+      "first_tg_tps": 115.7,
+      "pid": "P03_exact_linear_solver",
+      "track": "A_algo_py"
+    },
+    {
+      "passed": true,
+      "pass_at_1": true,
+      "pass_after_repair_1": true,
+      "pass_after_repair_2": true,
+      "attempts_used": 1,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": true,
+          "meta": {
+            "error_kind": "pass",
+            "error_detail": ""
+          },
+          "finish_reason": "stop",
+          "prompt_tokens": 380,
+          "completion_tokens": 5305,
+          "pp_tps": 923.0,
+          "tg_tps": 140.3,
+          "wall_s": 38.225
+        }
+      ],
+      "total_tokens": 5305,
+      "total_wall_s": 38.225,
+      "first_tg_tps": 140.3,
+      "pid": "P04_scc_dag_longest_path",
+      "track": "A_algo_py"
+    },
+    {
+      "passed": true,
+      "pass_at_1": true,
+      "pass_after_repair_1": true,
+      "pass_after_repair_2": true,
+      "attempts_used": 1,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": true,
+          "meta": {
+            "error_kind": "pass",
+            "error_detail": ""
+          },
+          "finish_reason": "stop",
+          "prompt_tokens": 498,
+          "completion_tokens": 5167,
+          "pp_tps": 1018.6,
+          "tg_tps": 124.9,
+          "wall_s": 41.876
+        }
+      ],
+      "total_tokens": 5167,
+      "total_wall_s": 41.876,
+      "first_tg_tps": 124.9,
+      "pid": "P05_lru_ttl_byte_cache",
+      "track": "A_algo_py"
+    },
+    {
+      "passed": true,
+      "pass_at_1": true,
+      "pass_after_repair_1": true,
+      "pass_after_repair_2": true,
+      "attempts_used": 1,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": true,
+          "meta": {
+            "error_kind": "pass",
+            "error_detail": ""
+          },
+          "finish_reason": "stop",
+          "prompt_tokens": 389,
+          "completion_tokens": 22153,
+          "pp_tps": 949.5,
+          "tg_tps": 99.1,
+          "wall_s": 223.924
+        }
+      ],
+      "total_tokens": 22153,
+      "total_wall_s": 223.924,
+      "first_tg_tps": 99.1,
+      "pid": "P06_streaming_csv_utf8",
+      "track": "A_algo_py"
+    },
+    {
+      "passed": true,
+      "pass_at_1": false,
+      "pass_after_repair_1": true,
+      "pass_after_repair_2": true,
+      "attempts_used": 2,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": false,
+          "meta": {
+            "error_kind": "assertion_failed",
+            "error_detail": "Traceback (most recent call last):\n  File \"/tmp/eval_P07_myers_diff_patch__whhy9cs/eval_run.py\", line 146, in <module>\n    assert edits == min_edits, f\"Non-minimal edits {edits} != {min_edits}\"\n           ^^^^^^^^^^^^^^^^^^\nAssertionError: Non-minimal edits 9 != 5"
+          },
+          "finish_reason": "stop",
+          "prompt_tokens": 348,
+          "completion_tokens": 2973,
+          "pp_tps": 931.7,
+          "tg_tps": 141.1,
+          "wall_s": 21.453
+        },
+        {
+          "attempt": 1,
+          "seed": 43,
+          "passed": true,
+          "meta": {
+            "error_kind": "pass",
+            "error_detail": ""
+          },
+          "finish_reason": "stop",
+          "prompt_tokens": 1898,
+          "completion_tokens": 17133,
+          "pp_tps": 1212.9,
+          "tg_tps": 113.9,
+          "wall_s": 152.046
+        }
+      ],
+      "total_tokens": 20106,
+      "total_wall_s": 173.499,
+      "first_tg_tps": 141.1,
+      "pid": "P07_myers_diff_patch",
+      "track": "A_algo_py"
+    },
+    {
+      "passed": true,
+      "pass_at_1": false,
+      "pass_after_repair_1": true,
+      "pass_after_repair_2": true,
+      "attempts_used": 2,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": false,
+          "meta": {
+            "error_kind": "assertion_failed",
+            "error_detail": "Traceback (most recent call last):\n  File \"/tmp/eval_P08_polygon_clip_area_h_bn9n_z/eval_run.py\", line 138, in <module>\n    assert abs(area - 1.0) < 1e-7, f\"area={area}\"\n           ^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: area=0.5"
+          },
+          "finish_reason": "stop",
+          "prompt_tokens": 345,
+          "completion_tokens": 3065,
+          "pp_tps": 996.2,
+          "tg_tps": 148.7,
+          "wall_s": 21.022
+        },
+        {
+          "attempt": 1,
+          "seed": 43,
+          "passed": true,
+          "meta": {
+            "error_kind": "pass",
+            "error_detail": ""
+          },
+          "finish_reason": "stop",
+          "prompt_tokens": 1892,
+          "completion_tokens": 2161,
+          "pp_tps": 1283.1,
+          "tg_tps": 128.5,
+          "wall_s": 18.976
+        }
+      ],
+      "total_tokens": 5226,
+      "total_wall_s": 39.998,
+      "first_tg_tps": 148.7,
+      "pid": "P08_polygon_clip_area",
+      "track": "A_algo_py"
+    },
+    {
+      "passed": true,
+      "pass_at_1": false,
+      "pass_after_repair_1": false,
+      "pass_after_repair_2": true,
+      "attempts_used": 3,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": false,
+          "meta": {
+            "error_kind": "runtime_error",
+            "error_detail": " == h, f\"roundtrip failed h={hex(h)}\"\n           ~~~~~~~~~~^^^^^\n  File \"/tmp/eval_P09_ieee754_fp16_codec_8a9mtigi/eval_run.py\", line 41, in f32_to_f16\n    sign = (bits >> _F32_SIGN_SHIFT) << (_F32_SIGN_SHIFT - _F16_SIGN_SHIFT)  # 0x8000 or 0\n                                                           ^^^^^^^^^^^^^^^\nNameError: name '_F16_SIGN_SHIFT' is not defined. Did you mean: '_F32_SIGN_SHIFT'?"
+          },
+          "finish_reason": "stop",
+          "prompt_tokens": 498,
+          "completion_tokens": 9693,
+          "pp_tps": 1040.5,
+          "tg_tps": 124.3,
+          "wall_s": 78.445
+        },
+        {
+          "attempt": 1,
+          "seed": 43,
+          "passed": false,
+          "meta": {
+            "error_kind": "assertion_failed",
+            "error_detail": "Traceback (most recent call last):\n  File \"/tmp/eval_P09_ieee754_fp16_codec_ysmrbrsa/eval_run.py\", line 138, in <module>\n    assert b32 == struct.unpack(\"<I\", struct.pack(\"<f\", f_ref))[0], f\"h={hex(h)} got={hex(b32)}\"\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: h=0x8000 got=0x10000"
+          },
+          "finish_reason": "stop",
+          "prompt_tokens": 2799,
+          "completion_tokens": 4531,
+          "pp_tps": 1185.6,
+          "tg_tps": 142.4,
+          "wall_s": 34.192
+        },
+        {
+          "attempt": 2,
+          "seed": 44,
+          "passed": true,
+          "meta": {
+            "error_kind": "pass",
+            "error_detail": ""
+          },
+          "finish_reason": "stop",
+          "prompt_tokens": 2376,
+          "completion_tokens": 4776,
+          "pp_tps": 1146.2,
+          "tg_tps": 140.1,
+          "wall_s": 36.164
+        }
+      ],
+      "total_tokens": 19000,
+      "total_wall_s": 148.801,
+      "first_tg_tps": 124.3,
+      "pid": "P09_ieee754_fp16_codec",
+      "track": "A_algo_py"
+    },
+    {
+      "passed": true,
+      "pass_at_1": false,
+      "pass_after_repair_1": true,
+      "pass_after_repair_2": true,
+      "attempts_used": 2,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": false,
+          "meta": {
+            "error_kind": "assertion_failed",
+            "error_detail": "Traceback (most recent call last):\n  File \"/tmp/eval_P10_semver_resolver_gs4wslv9/eval_run.py\", line 166, in <module>\n    assert res == {\"app\": \"1.0.0\", \"core\": \"1.1.0\", \"util\": \"2.0.0\", \"net\": \"1.6.0\"}, f\"got {res}\"\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: got {'app': '1.0.0', 'util': '1.0.0', 'core': '1.1.0', 'net': '1.6.0'}"
+          },
+          "finish_reason": "stop",
+          "prompt_tokens": 461,
+          "completion_tokens": 26024,
+          "pp_tps": 1070.6,
+          "tg_tps": 102.3,
+          "wall_s": 254.821
+        },
+        {
+          "attempt": 1,
+          "seed": 43,
+          "passed": true,
+          "meta": {
+            "error_kind": "pass",
+            "error_detail": ""
+          },
+          "finish_reason": "stop",
+          "prompt_tokens": 2341,
+          "completion_tokens": 18064,
+          "pp_tps": 1145.0,
+          "tg_tps": 106.2,
+          "wall_s": 172.217
+        }
+      ],
+      "total_tokens": 44088,
+      "total_wall_s": 427.038,
+      "first_tg_tps": 102.3,
+      "pid": "P10_semver_resolver",
+      "track": "A_algo_py"
+    },
+    {
+      "passed": true,
+      "pass_at_1": true,
+      "pass_after_repair_1": true,
+      "pass_after_repair_2": true,
+      "attempts_used": 1,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": true,
+          "meta": {
+            "error_kind": "pass",
+            "error_detail": ""
+          },
+          "finish_reason": "stop",
+          "prompt_tokens": 621,
+          "completion_tokens": 5886,
+          "pp_tps": 1180.8,
+          "tg_tps": 114.5,
+          "wall_s": 51.933
+        }
+      ],
+      "total_tokens": 5886,
+      "total_wall_s": 51.933,
+      "first_tg_tps": 114.5,
+      "pid": "P11_fix_bounded_pq",
+      "track": "B_sys_py"
+    },
+    {
+      "passed": true,
+      "pass_at_1": true,
+      "pass_after_repair_1": true,
+      "pass_after_repair_2": true,
+      "attempts_used": 1,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": true,
+          "meta": {
+            "error_kind": "pass",
+            "error_detail": ""
+          },
+          "finish_reason": "stop",
+          "prompt_tokens": 454,
+          "completion_tokens": 14787,
+          "pp_tps": 1073.5,
+          "tg_tps": 116.8,
+          "wall_s": 127.007
+        }
+      ],
+      "total_tokens": 14787,
+      "total_wall_s": 127.007,
+      "first_tg_tps": 116.8,
+      "pid": "P12_gitignore_glob",
+      "track": "B_sys_py"
+    },
+    {
+      "passed": true,
+      "pass_at_1": true,
+      "pass_after_repair_1": true,
+      "pass_after_repair_2": true,
+      "attempts_used": 1,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": true,
+          "meta": {
+            "error_kind": "pass",
+            "error_detail": ""
+          },
+          "finish_reason": "stop",
+          "prompt_tokens": 519,
+          "completion_tokens": 2703,
+          "pp_tps": 1102.8,
+          "tg_tps": 151.0,
+          "wall_s": 18.379
+        }
+      ],
+      "total_tokens": 2703,
+      "total_wall_s": 18.379,
+      "first_tg_tps": 151.0,
+      "pid": "P13_binary_tlv_decoder",
+      "track": "B_sys_py"
+    },
+    {
+      "passed": true,
+      "pass_at_1": true,
+      "pass_after_repair_1": true,
+      "pass_after_repair_2": true,
+      "attempts_used": 1,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": true,
+          "meta": {
+            "error_kind": "pass",
+            "error_detail": ""
+          },
+          "finish_reason": "stop",
+          "prompt_tokens": 492,
+          "completion_tokens": 9384,
+          "pp_tps": 1105.6,
+          "tg_tps": 123.4,
+          "wall_s": 76.493
+        }
+      ],
+      "total_tokens": 9384,
+      "total_wall_s": 76.493,
+      "first_tg_tps": 123.4,
+      "pid": "P14_sql_window_engine",
+      "track": "B_sys_py"
+    },
+    {
+      "passed": true,
+      "pass_at_1": true,
+      "pass_after_repair_1": true,
+      "pass_after_repair_2": true,
+      "attempts_used": 1,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": true,
+          "meta": {
+            "error_kind": "pass",
+            "error_detail": ""
+          },
+          "finish_reason": "stop",
+          "prompt_tokens": 520,
+          "completion_tokens": 7303,
+          "pp_tps": 987.3,
+          "tg_tps": 111.4,
+          "wall_s": 66.11
+        }
+      ],
+      "total_tokens": 7303,
+      "total_wall_s": 66.11,
+      "first_tg_tps": 111.4,
+      "pid": "P15_hybrid_rate_limiter",
+      "track": "B_sys_py"
+    },
+    {
+      "passed": true,
+      "pass_at_1": true,
+      "pass_after_repair_1": true,
+      "pass_after_repair_2": true,
+      "attempts_used": 1,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": true,
+          "meta": {
+            "error_kind": "pass",
+            "error_detail": ""
+          },
+          "finish_reason": "stop",
+          "prompt_tokens": 381,
+          "completion_tokens": 5423,
+          "pp_tps": 929.3,
+          "tg_tps": 108.7,
+          "wall_s": 50.326
+        }
+      ],
+      "total_tokens": 5423,
+      "total_wall_s": 50.326,
+      "first_tg_tps": 108.7,
+      "pid": "P16_cpp_spsc_ring",
+      "track": "C_cpp17"
+    },
+    {
+      "passed": true,
+      "pass_at_1": true,
+      "pass_after_repair_1": true,
+      "pass_after_repair_2": true,
+      "attempts_used": 1,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": true,
+          "meta": {
+            "error_kind": "pass",
+            "error_detail": ""
+          },
+          "finish_reason": "stop",
+          "prompt_tokens": 758,
+          "completion_tokens": 5656,
+          "pp_tps": 1166.5,
+          "tg_tps": 138.1,
+          "wall_s": 41.622
+        }
+      ],
+      "total_tokens": 5656,
+      "total_wall_s": 41.622,
+      "first_tg_tps": 138.1,
+      "pid": "P17_cpp_quant_dot",
+      "track": "C_cpp17"
+    },
+    {
+      "passed": true,
+      "pass_at_1": false,
+      "pass_after_repair_1": true,
+      "pass_after_repair_2": true,
+      "attempts_used": 2,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": false,
+          "meta": {
+            "error_kind": "compile_error",
+            "error_detail": "    ^~~~~~~\n/tmp/eval_P18_cpp_aligned_arena_j37ew64g/solution.hpp:106:20: error:   \u2018unsigned char* AlignedArena::base_\u2019 [-Werror=reorder]\n  106 |     unsigned char* base_;   // 64-byte aligned backing block (may be null)\n      |                    ^~~~~\n/tmp/eval_P18_cpp_aligned_arena_j37ew64g/solution.hpp:12:14: error:   when initialized here [-Werror=reorder]\n   12 |     explicit AlignedArena(size_t capacity_bytes)\n      |              ^~~~~~~~~~~~\ncc1plus: all warnings being treated as errors"
+          },
+          "finish_reason": "stop",
+          "prompt_tokens": 529,
+          "completion_tokens": 11048,
+          "pp_tps": 978.0,
+          "tg_tps": 112.4,
+          "wall_s": 98.85
+        },
+        {
+          "attempt": 1,
+          "seed": 43,
+          "passed": true,
+          "meta": {
+            "error_kind": "pass",
+            "error_detail": ""
+          },
+          "finish_reason": "stop",
+          "prompt_tokens": 1991,
+          "completion_tokens": 1344,
+          "pp_tps": 1144.2,
+          "tg_tps": 155.8,
+          "wall_s": 10.376
+        }
+      ],
+      "total_tokens": 12392,
+      "total_wall_s": 109.226,
+      "first_tg_tps": 112.4,
+      "pid": "P18_cpp_aligned_arena",
+      "track": "C_cpp17"
+    },
+    {
+      "passed": true,
+      "pass_at_1": true,
+      "pass_after_repair_1": true,
+      "pass_after_repair_2": true,
+      "attempts_used": 1,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": true,
+          "meta": {
+            "error_kind": "pass",
+            "error_detail": ""
+          },
+          "finish_reason": "stop",
+          "prompt_tokens": 816,
+          "completion_tokens": 2965,
+          "pp_tps": 1161.7,
+          "tg_tps": 133.4,
+          "wall_s": 22.939
+        }
+      ],
+      "total_tokens": 2965,
+      "total_wall_s": 22.939,
+      "first_tg_tps": 133.4,
+      "pid": "P19_cpp_fix_interval_set",
+      "track": "C_cpp17"
+    },
+    {
+      "passed": true,
+      "pass_at_1": true,
+      "pass_after_repair_1": true,
+      "pass_after_repair_2": true,
+      "attempts_used": 1,
+      "attempts": [
+        {
+          "attempt": 0,
+          "seed": 42,
+          "passed": true,
+          "meta": {
+            "error_kind": "pass",
+            "error_detail": ""
+          },
+          "finish_reason": "stop",
+          "prompt_tokens": 478,
+          "completion_tokens": 10018,
+          "pp_tps": 1068.4,
+          "tg_tps": 114.0,
+          "wall_s": 88.357
+        }
+      ],
+      "total_tokens": 10018,
+      "total_wall_s": 88.357,
+      "first_tg_tps": 114.0,
+      "pid": "P20_cpp_aho_corasick",
+      "track": "C_cpp17"
+    }
+  ]
+}
