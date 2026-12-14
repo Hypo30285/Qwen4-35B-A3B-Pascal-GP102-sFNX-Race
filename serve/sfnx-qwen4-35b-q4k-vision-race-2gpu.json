@@ -57,7 +57,8 @@
   "cpu_exe": "bin/sfnx-vision",
   "mmproj": "models/Qwen4-35B-A3B-Uncensored-Q4_K-Z420/mmproj-Qwen4-35B-A3B-F16.gguf",
   "model": "models/Qwen4-35B-A3B-Uncensored-Q4_K-Z420/Qwen4-35B-A3B-Uncensored-Q4_K-Z420-00001-of-00002.gguf",
-  "gpu": false,
+  "gpu": true,
+  "cuda_device": 0,
   "threads": 12,
   "max_tokens": 1024
  }

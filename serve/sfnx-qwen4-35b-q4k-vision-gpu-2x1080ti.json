@@ -1,0 +1,71 @@
+{
+ "exe": "bin/sfnx",
+ "args": [
+  "--native",
+  "models/Qwen4-35B-A3B-Uncensored-Q4_K-Z420/Qwen4-35B-A3B-Uncensored-Q4_K-Z420-00001-of-00002.gguf",
+  "--dflash2",
+  "models/Qwen4-35B-A3B-Uncensored-Q4_K-Z420/dflash2/Qwen4-35B-A3B-Dflash2-Q8_0.gguf",
+  "--max-context",
+  "32768",
+  "--spec",
+  "7",
+  "--lookup",
+  "0",
+  "--conversation-cache-mib",
+  "4096",
+  "--batch",
+  "1",
+  "--vision"
+ ],
+ "cwd": ".",
+ "env": {
+  "FNX_EXPERT_PROFILE": "data/expert-routes-qwen4-35b.bin",
+  "FNX_EXPERT_RAM_GIB": "3",
+  "FNX_CPU_EXPERTS": "0",
+  "FNX_ARENA": "1",
+  "FNX_ENGINE_RESERVE_MIB": "1600",
+  "FNX_MTP_RESERVE_MIB": "256",
+  "FNX_GPU1_RESERVE_MIB": "1024",
+  "FNX_ARENA_RESERVE_MIB": "512",
+  "FNX_PF_ROWS": "256",
+  "FNX_LMHEAD_6P2": "1",
+  "FNX_MOE_Q8S": "1",
+  "FNX_DF2_FASTHEAD": "64",
+  "FNX_DF2_PCUM": "0.50",
+  "FNX_SKIP_BAR1_CHECK": "1",
+  "FNX_MLOCK_SOFT": "1"
+ },
+ "tokenizer": "data/tokenizer_qwen4",
+ "model_name": "qwen4-35b-a3b-q4_k-dflash2-2x1080ti",
+ "log": "serve/sfnx-qwen4-35b-q4k-vision-gpu-2x1080ti.log",
+ "lib_dirs": [
+  "/usr/local/cuda/bin",
+  "/usr/local/cuda/lib64"
+ ],
+ "port": 8099,
+ "gpu": [
+  0,
+  1
+ ],
+ "sampling": {
+  "temperature": 0.6,
+  "think_temperature": 0.6,
+  "top_p": 0.95,
+  "top_k": 20,
+  "presence_penalty": 1.0,
+  "penalty_last_n": 4096
+ },
+ "reasoning_effort": "auto",
+ "reasoning_budget_tokens": 32768,
+ "reasoning_close_retry": true,
+ "vision": {
+  "exe": "bin/sfnx-vision",
+  "cpu_exe": "bin/sfnx-vision",
+  "mmproj": "models/Qwen4-35B-A3B-Uncensored-Q4_K-Z420/mmproj-Qwen4-35B-A3B-F16.gguf",
+  "model": "models/Qwen4-35B-A3B-Uncensored-Q4_K-Z420/Qwen4-35B-A3B-Uncensored-Q4_K-Z420-00001-of-00002.gguf",
+  "gpu": true,
+  "cuda_device": 0,
+  "threads": 12,
+  "max_tokens": 1024
+ }
+}

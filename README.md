@@ -180,11 +180,20 @@ python3 -m venv .venv && .venv/bin/pip install regex jinja2 psutil
   --config serve/sfnx-qwen4-35b-q4k-dflash2-2x1080ti.json \
   --host 127.0.0.1 --port 8099
 
-# Mode E: Vision (Zero-VRAM CPU sfnx-vision) + Tool-Calling Q4_K Mode (build bin/sfnx-vision first)
+# Mode E (2x 24GB P6000/P40): GPU Vision (10x-17x fast, auto CPU fallback) + Tool-Calling
 .venv/bin/python -m front.server --engine sfnx \
   --config serve/sfnx-qwen4-35b-q4k-vision-race-2gpu.json \
   --host 127.0.0.1 --port 8099
+
+# Mode F (2x GTX 1080 Ti 11GB): Zero-VRAM CPU Vision (recommended 1080 Ti default) vs GPU Vision
+.venv/bin/python -m front.server --engine sfnx \
+  --config serve/sfnx-qwen4-35b-q4k-vision-cpu-2x1080ti.json \
+  --host 127.0.0.1 --port 8099
+# Or swap CPU Vision -> GPU Vision (10x-17x faster image encode, trades ~726 MiB/card expert cache):
+# --config serve/sfnx-qwen4-35b-q4k-vision-gpu-2x1080ti.json
 ```
+
+> **`2× GTX 1080 Ti` CPU vs. GPU Vision Trade-Off:** Running `bin/sfnx-vision --gpu` accelerates encoding **`9.7×–16.8×`** (`217–431 ms` vs `3,650–4,268 ms` at `512×512`; `2,292 ms` vs `22,262 ms` at `1344×756`; `cos = 0.99999827`) via FP32 `cuBLAS` `SGEMM`, consuming **`1,238 MiB` on GPU 0**. On `2× GTX 1080 Ti` (with `1,024 MiB` reserve on GPU 1), symmetric `ExpertCache` sizing reduces hot VRAM experts by **`~726 MiB/card` (`~880` experts, leaving `~1.8 / ~3.0 GiB` free)** — see [`docs/AGENT_HARNESS_AND_VISION_GUIDE.md`](docs/AGENT_HARNESS_AND_VISION_GUIDE.md).
 
 ### 3. Connect Harnesses (Tools), Browser UI, or Optional Linux GUI
 - **Agentic Coding & Tool Execution (`OpenCode` / `Claude Code` / `Open WebUI`):** `front.server` handles native `<tool_call>` function calling, structured JSON, and image inputs, while a connected harness executes **Bash, file edits, grep/glob, web fetch, and MCP tools** — see [docs/AGENT_HARNESS_AND_VISION_GUIDE.md](docs/AGENT_HARNESS_AND_VISION_GUIDE.md) (live-verified with `OpenCode` `read` tool reuse and `mmproj-Qwen4-35B-A3B-F16.gguf` Vision).
@@ -197,7 +206,7 @@ python3 -m venv .venv && .venv/bin/pip install regex jinja2 psutil
   ./bin/sfnx-gui --host 127.0.0.1 --port 8099
   ```
   - Zero Electron, zero Node.js, zero `libgtk-3-dev` headers required; links directly to system `libgtk-3.so.0`.
-  - Streams `<think>` reasoning + tokens live, shows real-time `tok/s` and multi-GPU `nvidia-smi` telemetry, and works concurrently alongside browser tabs.
+  - **Built-In Mode Pull-Down Menu (`Mode:` + `⚡ Apply`):** Switch live between `2× 24 GB` (GPU Vision / CPU Vision / Text), `2× 1080 Ti` (CPU Vision / GPU Vision / Text), and `⏹ Stop Server` via `serve/race_ctl.sh`, with real-time `tok/s`, `👁 Vision`/`Text` status badge, and multi-GPU `nvidia-smi` telemetry.
 
 ---
 
@@ -209,9 +218,9 @@ python3 -m venv .venv && .venv/bin/pip install regex jinja2 psutil
 | `src/card_split.hpp`, `src/card_check.hpp` | Multi-GPU TP sharding (`2 / 4 / 8` GPUs for `qwen4_35b`) & BAR1/arch verification |
 | `src/dflash2.hpp`, `src/dflash2_kernels.cuh`, `src/s27_dflash2.cu` | Native multi-GPU `DFlash2` (`K=7`) speculative drafter |
 | `front/server.py`, `front/web/` (`gp102-race.svg`, `favicon.svg`) | Multi-threaded OpenAI/Anthropic server + built-in Browser Chat UI & Live Monitor |
-| `gui/sfnx_gui.cpp`, `gui/Makefile` | **Optional** portable native C++17/GTK3 Linux desktop GUI (`bin/sfnx-gui`) |
+| `gui/sfnx_gui.cpp`, `gui/Makefile` | **Optional** portable native C++17/GTK3 Linux desktop GUI (`bin/sfnx-gui`) with Mode/Vision pull-down switcher |
 | `build_race.sh` | Portable Linux multi-GPU Race build script (`ARCH=61`, `FNX_NCARD=2|4|8`, optional `--with-gui`) |
-| `serve/sfnx-qwen4-35b-*race-*.json`, `serve/sfnx-qwen4-35b-q4k-dflash2-2x1080ti.json` | Portable 2-GPU `Q8_0`, 2-GPU `Q4_K`, `--batch 4` concurrent multi-user, `2× GTX 1080 Ti` `ExpertCache`, and 4-GPU configs |
+| `serve/sfnx-qwen4-35b-*race-*.json`, `serve/*-2x1080ti.json`, `serve/race_ctl.sh` | Portable `2× 24GB` (`Q8_0`/`Q4_K`/CPU & GPU Vision), `--batch 4`, `2× GTX 1080 Ti` (`Text`/CPU & GPU Vision) configs & profile switcher |
 | `data/expert-routes-qwen4-35b.bin`, `tools/vram_balloon.cu` | Bundled `40×256` `Qwen4-35B` expert route tallies (`81,920` B) & CUDA VRAM-balloon simulator |
 | `docs/brand/gp102_race_banner.png`, `docs/brand/gp102_race_icon.png` | Custom Pascal `GP102` Dual-Die Race Engine hero banner & `512×512` desktop app icon |
 | `docs/MULTI_GPU_AND_MULTI_CLIENT_GUIDE.md`, `docs/AGENT_HARNESS_AND_VISION_GUIDE.md` | GP102 sizing, multi-client setup, zero-VRAM Vision & agentic harness guide (`OpenCode` / `Claude Code`) |

@@ -77,6 +77,9 @@ To verify `2× GTX 1080 Ti (11,264 MiB/card)` operation without guessing or mock
 4. **VRAM Headroom Tuning Knob (`1080 Ti` OS & Tool Reserve):**
    - `serve/sfnx-qwen4-35b-q4k-dflash2-2x1080ti.json` defaults to **`"FNX_GPU1_RESERVE_MIB": "1024"`** (raising the minimum `512 MiB` headroom to `>= 1 GiB` for OS/display/tools).
    - Need `2.5–3.0 GiB+` free per card without moving down from `Q4_K`? Increase `"FNX_EXPERT_RAM_GIB"` from `"3"` to `"4"` or `"5"` — each extra `+1 GiB` moved to host RAM `ExpertCache` frees **`~512 MiB` per GPU**.
+5. **Multimodal Vision on `2× GTX 1080 Ti` (CPU vs. GPU Trade-Off):**
+   - **CPU Vision (`serve/sfnx-qwen4-35b-q4k-vision-cpu-2x1080ti.json`, default):** `0 MiB` VRAM, keeps full `~6,154` hot experts (`60.1%`) in VRAM with `~2.3 GiB/card` headroom, encoding `512×512` images in `3.65–4.27 s` (`22.3 s` at `1344×756`).
+   - **GPU Vision (`serve/sfnx-qwen4-35b-q4k-vision-gpu-2x1080ti.json`):** Allocates `1,238 MiB` on GPU 0 before `bin/sfnx` sizes its symmetric `ExpertCache`, cutting encode time **`9.7×–16.8×`** (`217–431 ms` at `512×512`, `2,292 ms` at `1344×756`, `cos = 0.99999827`, auto CPU fallback) in exchange for **`~726 MiB/card` (`~880` fewer hot routed experts)** when GPU 1 already holds `1,024 MiB` display reserve (`~1.8 GiB` free GPU 0 / `~3.0 GiB` free GPU 1). See [`docs/AGENT_HARNESS_AND_VISION_GUIDE.md`](AGENT_HARNESS_AND_VISION_GUIDE.md) for full details.
 
 ---
 
@@ -139,4 +142,5 @@ python -m front.server --engine sfnx \
 For Linux desktop users who prefer a lightweight floating window over a browser tab, an **optional** zero-bloat native C++17 / GTK3 GUI (`gui/sfnx_gui.cpp`, `~190 KB`) is included:
 - **Completely Optional:** Root `make` and `./build_race.sh` do **not** require GTK3. Opt in with `./build_race.sh --with-gui` or `make -C gui race-gui`.
 - **Zero `libgtk-3-dev` Headers / Zero Electron:** Links directly against system `libgtk-3.so.0` and obeys the exact same Xeon E5 v2 (Ivy Bridge) zero-AVX2 ISA flags.
+- **Live Mode & Vision Pull-Down Switcher (`Mode:` + `⚡ Apply`):** Switch seamlessly between `2× 24 GB` (GPU Vision / CPU Vision / Text Only), `2× 1080 Ti` (CPU Vision / GPU Vision / Text Only), and `⏹ Stop Server (Free All VRAM)` via `--ctl <script>` (auto-detected `./serve/race_ctl.sh` on localhost), while the footer displays live `👁 Vision` vs `Text` status parsed from `/health`.
 - **Multi-Client Friendly:** You can run `bin/sfnx-gui --host 127.0.0.1 --port 8099` (or point it at a remote LAN server with `--host <IP> --api-key <KEY>`) right alongside browser tabs on `http://<host>:8099/`.

@@ -19,6 +19,7 @@
 #include <ctime>
 #include <dirent.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <fstream>
 #include <functional>
 #include <mutex>
@@ -31,6 +32,7 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#include <sys/wait.h>
 #include <thread>
 #include <unistd.h>
 #include <vector>
@@ -211,6 +213,12 @@ window.race-dark {
     padding: 4px 8px;
     border-bottom: 2px solid #00B0FF;
 }
+.mode-strip {
+    background-color: #102D4B;
+    color: #CFD8DC;
+    padding: 3px 8px;
+    border-bottom: 1px solid #0277BD;
+}
 .race-light textview, .race-light textview text {
     background-color: #F7FBFF;
     color: #10202E;
@@ -269,13 +277,25 @@ static const char* kQuickGuide = R"GUIDE(⚡ sFNX PASCAL GP102 RACE — PORTABLE
   - Parallel Users  : Omit --dflash2 and set --batch 2..8 (up to 8
                       concurrent users decoding simultaneously!)
 
-3. SHORTCUTS & CLI OPTIONS
+3. PULL-DOWN MODE MENU (CPU vs GPU VISION & 1080 Ti PROFILES)
+───────────────────────────────────────────────────────────────
+• Use the "Mode:" pull-down + "⚡ Apply" bar to switch local server
+  profiles (restarts the local sFNX server cleanly):
+  - 2x 24GB · Vision GPU   : 10x-17x faster encode (1,238 MiB GPU 0 VRAM)
+  - 2x 24GB · Vision CPU   : 0 MiB VRAM (12 CPU threads)
+  - 2x 1080 Ti · Vision CPU: 0 VRAM, ~6,154 VRAM experts (~2.3G free)
+  - 2x 1080 Ti · Vision GPU: 10x-17x fast encode, trades ~726 MiB/card
+                             (~880 fewer hot VRAM experts in cache)
+  - Text Only / Stop Server: Maximum headroom or free all VRAM.
+
+4. SHORTCUTS & CLI OPTIONS
 ───────────────────────────────────────────────────────────────
 • Enter        : Send prompt
 • Shift+Enter  : Insert newline
 • CLI flags    : sfnx-gui [--host 127.0.0.1] [--port 8099]
                           [--model auto|<id>] [--title "..."]
-                          [--icon <path>] [--no-pin] [--api-key <key>]
+                          [--icon <path>] [--ctl <script>] [--no-pin]
+                          [--api-key <key>]
 • Local notes  : Saved in ~/.local/share/sfnx-gui/ (or $XDG_DATA_HOME)
 )GUIDE";
 
@@ -288,6 +308,7 @@ struct GuiConfig {
     std::string model = "auto";
     std::string title = "⚡ Qwen4-35B GP102 Race";
     std::string icon_path;
+    std::string ctl_script;
     std::string api_key;
     bool start_pinned = true;
 };
@@ -299,9 +320,28 @@ struct ChatMessage {
 
 struct HealthInfo {
     bool ready = false;
+    bool loaded = true;
+    bool images = false;
     std::string model;
     long long max_context = 0;
 };
+
+struct ServerModeOption {
+    const char* id;
+    const char* label;
+    bool is_stop;
+};
+
+static constexpr ServerModeOption kServerModes[] = {
+    {"p6000-vision-gpu",  "2x 24GB · Vision GPU (10x Fast, 1.2G VRAM)",   false},
+    {"p6000-vision-cpu",  "2x 24GB · Vision CPU (0 VRAM)",                 false},
+    {"p6000-text",        "2x 24GB · Text Only (131K)",                    false},
+    {"1080ti-vision-cpu", "2x 1080 Ti · Vision CPU (0 VRAM, 32K)",         false},
+    {"1080ti-vision-gpu", "2x 1080 Ti · Vision GPU (10x Fast, -0.7G/gpu)", false},
+    {"1080ti-text",       "2x 1080 Ti · Text Only (32K)",                  false},
+    {"stop",              "⏹ Stop Server (Free All VRAM)",                true},
+};
+static constexpr int kNumServerModes = static_cast<int>(sizeof(kServerModes) / sizeof(kServerModes[0]));
 
 struct AppState {
     GuiConfig cfg;
@@ -311,6 +351,8 @@ struct AppState {
     GtkWidget* show_think_check = nullptr;
     GtkWidget* pin_btn          = nullptr;
     GtkWidget* theme_btn        = nullptr;
+    GtkWidget* mode_combo       = nullptr;
+    GtkWidget* apply_mode_btn   = nullptr;
     GtkWidget* chat_view        = nullptr;
     GtkTextBuffer* chat_buf     = nullptr;
     GtkTextMark* end_mark       = nullptr;
@@ -322,10 +364,12 @@ struct AppState {
     GtkTextBuffer* sys_buf      = nullptr;
     GtkWidget* status_label     = nullptr;
 
+    std::string resolved_ctl;
     bool pinned                 = true;
     bool dark_theme             = false;
     std::atomic<bool> generating{false};
     std::atomic<bool> cancel_gen{false};
+    std::atomic<bool> switching{false};
 
     std::mutex mu;
     std::vector<ChatMessage> history;
@@ -481,6 +525,16 @@ static int connect_host_port(const std::string& host, int port, int timeout_ms) 
     return fd;
 }
 
+static bool parse_health_json(const std::string& body, HealthInfo& hi) {
+    mjson::Value root;
+    if (!mjson::parse(trim_ws(body), root) || !root.is_object()) return false;
+    if (const auto* m = root.get("model"); m && m->is_string()) hi.model = m->str_val;
+    if (const auto* c = root.get("max_context"); c && c->is_number()) hi.max_context = c->as_int(0);
+    if (const auto* im = root.get("images"); im && im->is_bool()) hi.images = im->as_bool(false);
+    if (const auto* ld = root.get("loaded"); ld && ld->is_bool()) hi.loaded = ld->as_bool(true);
+    return true;
+}
+
 static HealthInfo probe_server_health(const std::string& host, int port) {
     HealthInfo hi;
     int fd = connect_host_port(host, port, 1200);
@@ -507,11 +561,7 @@ static HealthInfo probe_server_health(const std::string& host, int port) {
     std::string hdrs = rx.substr(0, hend);
     if (hdrs.find(" 200 ") == std::string::npos) return hi;
     hi.ready = true;
-    mjson::Value root;
-    if (mjson::parse(trim_ws(rx.substr(hend + 4)), root) && root.is_object()) {
-        if (const auto* m = root.get("model"); m && m->is_string()) hi.model = m->str_val;
-        if (const auto* c = root.get("max_context"); c && c->is_number()) hi.max_context = c->as_int(0);
-    }
+    parse_health_json(rx.substr(hend + 4), hi);
     return hi;
 }
 
@@ -1032,6 +1082,135 @@ static void on_theme_clicked(GtkWidget*, gpointer) {
     }
 }
 
+static std::string resolve_ctl_script(const GuiConfig& cfg) {
+    if (!cfg.ctl_script.empty()) {
+        return (access(cfg.ctl_script.c_str(), X_OK) == 0) ? cfg.ctl_script : "";
+    }
+    if (cfg.host == "127.0.0.1" || cfg.host == "localhost") {
+        if (const char* home = std::getenv("HOME"); home && *home) {
+            std::string user_ctl = std::string(home) + "/.local/bin/qwen4-race-launch";
+            if (access(user_ctl.c_str(), X_OK) == 0) return user_ctl;
+        }
+        if (access("./serve/race_ctl.sh", X_OK) == 0) return "./serve/race_ctl.sh";
+    }
+    return "";
+}
+
+static int run_ctl_command(const std::string& ctl, const std::vector<std::string>& args) {
+    pid_t pid = fork();
+    if (pid < 0) return -1;
+    if (pid == 0) {
+        int devnull = open("/dev/null", O_RDWR);
+        if (devnull >= 0) {
+            dup2(devnull, STDIN_FILENO);
+            dup2(devnull, STDOUT_FILENO);
+            dup2(devnull, STDERR_FILENO);
+            if (devnull > STDERR_FILENO) close(devnull);
+        }
+        std::vector<char*> argv;
+        argv.push_back(const_cast<char*>(ctl.c_str()));
+        for (const auto& a : args) {
+            argv.push_back(const_cast<char*>(a.c_str()));
+        }
+        argv.push_back(nullptr);
+        execv(ctl.c_str(), argv.data());
+        _exit(127);
+    }
+    int status = 0;
+    while (waitpid(pid, &status, 0) < 0) {
+        if (errno != EINTR) return -1;
+    }
+    return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+
+static void on_apply_mode_clicked(GtkWidget*, gpointer) {
+    if (g_app.switching.load()) return;
+    if (g_app.generating.load()) {
+        append_chat_markup("<span foreground=\"#E65100\"><i>[⚠️ Wait for generation to finish or click Stop before switching modes.]</i></span>\n\n");
+        return;
+    }
+    if (!g_app.mode_combo || g_app.resolved_ctl.empty()) return;
+    int idx = gtk_combo_box_get_active(reinterpret_cast<GtkComboBox*>(g_app.mode_combo));
+    if (idx < 0 || idx >= kNumServerModes) return;
+
+    const ServerModeOption opt = kServerModes[idx];
+    const std::string ctl = g_app.resolved_ctl;
+    g_app.switching.store(true);
+    gtk_widget_set_sensitive(g_app.mode_combo, 0);
+    gtk_widget_set_sensitive(g_app.apply_mode_btn, 0);
+    gtk_widget_set_sensitive(g_app.send_btn, 0);
+
+    {
+        char* esc = g_markup_escape_text(opt.label, -1);
+        append_chat_markup(std::string("<span foreground=\"#0277BD\"><i>[⏳ Applying mode: ") + esc + "...]</i></span>\n");
+        g_free(esc);
+    }
+
+    std::thread([opt, ctl]() {
+        auto unlock_ui = []() {
+            run_ui([]() {
+                if (g_app.mode_combo) gtk_widget_set_sensitive(g_app.mode_combo, 1);
+                if (g_app.apply_mode_btn) gtk_widget_set_sensitive(g_app.apply_mode_btn, 1);
+                if (g_app.send_btn) gtk_widget_set_sensitive(g_app.send_btn, 1);
+                g_app.switching.store(false);
+            });
+        };
+
+        std::vector<std::string> cmd_args = opt.is_stop
+            ? std::vector<std::string>{"--stop"}
+            : std::vector<std::string>{"--switch", opt.id};
+        int rc = run_ctl_command(ctl, cmd_args);
+        if (rc != 0) {
+            run_ui([rc]() {
+                append_chat_markup("<span foreground=\"#C62828\">[❌ Mode switch command exited with code " +
+                                   std::to_string(rc) + "]</span>\n\n");
+            });
+            unlock_ui();
+            return;
+        }
+        if (opt.is_stop) {
+            run_ui([]() {
+                append_chat_markup("<span foreground=\"#2E7D32\"><i>[⏹ Server stopped — GPU VRAM freed.]</i></span>\n\n");
+            });
+            unlock_ui();
+            return;
+        }
+
+        run_ui([opt]() {
+            append_chat_markup(std::string("<span foreground=\"#0277BD\"><i>[🔄 Server restarting (<tt>") +
+                               opt.id + "</tt>) — loading weights (~13–25s)...]</i></span>\n");
+        });
+
+        HealthInfo ready_hi;
+        for (int attempt = 0; attempt < 90; ++attempt) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1000));
+            HealthInfo hi = probe_server_health(g_app.cfg.host, g_app.cfg.port);
+            if (hi.ready && hi.loaded) {
+                ready_hi = hi;
+                break;
+            }
+        }
+
+        if (ready_hi.ready && ready_hi.loaded) {
+            run_ui([ready_hi]() {
+                char* esc = g_markup_escape_text(ready_hi.model.c_str(), -1);
+                std::string ctx_str = (ready_hi.max_context > 0)
+                    ? (std::to_string(ready_hi.max_context / 1024) + "K")
+                    : "?K";
+                std::string vis_str = ready_hi.images ? "👁 Vision" : "Text";
+                append_chat_markup(std::string("<span foreground=\"#2E7D32\"><b>[✅ Ready:</b> <tt>") +
+                                   (esc ? esc : "") + "</tt> (" + ctx_str + " · " + vis_str + ")<b>]</b></span>\n\n");
+                if (esc) g_free(esc);
+            });
+        } else {
+            run_ui([]() {
+                append_chat_markup("<span foreground=\"#E65100\">[⚠️ Timed out waiting 90s for /health — check server log.]</span>\n\n");
+            });
+        }
+        unlock_ui();
+    }).detach();
+}
+
 static gboolean on_telemetry_tick(gpointer) {
     std::thread([]() {
         HealthInfo hi = probe_server_health(g_app.cfg.host, g_app.cfg.port);
@@ -1044,11 +1223,17 @@ static gboolean on_telemetry_tick(gpointer) {
             if (hi.ready && hi.max_context > 0) g_app.detected_ctx = hi.max_context;
             spd = g_app.last_speed_str;
         }
-        std::string badge = hi.ready
-            ? ("🟢 " + g_app.cfg.host + ":" + std::to_string(g_app.cfg.port))
-            : ("⚪ Offline (" + g_app.cfg.host + ":" + std::to_string(g_app.cfg.port) + ")");
-        if (hi.ready && hi.max_context > 0) {
-            badge += " (" + std::to_string(hi.max_context / 1024) + "K)";
+        std::string badge;
+        if (g_app.switching.load()) {
+            badge = "⏳ Switching server mode...";
+        } else if (hi.ready && !hi.loaded) {
+            badge = "🟡 Loading (" + g_app.cfg.host + ":" + std::to_string(g_app.cfg.port) + ")";
+        } else if (hi.ready) {
+            badge = "🟢 " + g_app.cfg.host + ":" + std::to_string(g_app.cfg.port);
+            std::string ctx_part = (hi.max_context > 0) ? (std::to_string(hi.max_context / 1024) + "K · ") : "";
+            badge += " (" + ctx_part + (hi.images ? "👁 Vision" : "Text") + ")";
+        } else {
+            badge = "⚪ Offline (" + g_app.cfg.host + ":" + std::to_string(g_app.cfg.port) + ")";
         }
         std::string line = badge + " | " + spd + " | " + gpus +
                            (cpu.empty() ? "" : (" | CPU:" + cpu));
@@ -1088,6 +1273,19 @@ static int run_self_test(bool live) {
         std::string g = read_multi_gpu_telemetry();
         check("nvidia-smi multi-GPU telemetry readable", !g.empty(), g);
     }
+    {
+        HealthInfo hi;
+        bool parsed = parse_health_json(
+            R"({"status":"ok","max_context":131072,"model":"qwen4-35b","images":true,"loaded":true})", hi);
+        bool has_1080ti_cpu = false, has_1080ti_gpu = false;
+        for (int i = 0; i < kNumServerModes; ++i) {
+            if (std::strcmp(kServerModes[i].id, "1080ti-vision-cpu") == 0) has_1080ti_cpu = true;
+            if (std::strcmp(kServerModes[i].id, "1080ti-vision-gpu") == 0) has_1080ti_gpu = true;
+        }
+        check("health vision flag & server mode options table",
+              parsed && hi.images && hi.loaded && hi.max_context == 131072 &&
+              kNumServerModes == 7 && has_1080ti_cpu && has_1080ti_gpu);
+    }
 
     if (live) {
         HealthInfo hi = probe_server_health(g_app.cfg.host, g_app.cfg.port);
@@ -1119,6 +1317,7 @@ static void print_usage(const char* argv0) {
         "  --api-key KEY     Optional Bearer API key\n"
         "  --title TITLE     Window title\n"
         "  --icon PATH       Window icon file (PNG/SVG)\n"
+        "  --ctl PATH        Launcher/controller script supporting --switch/--stop\n"
         "  --no-pin          Do not pin window always-on-top at startup\n"
         "  --self-test       Run offline parser/telemetry self-tests\n"
         "  --self-test-live  Run live SSE streaming test against --host:--port\n",
@@ -1169,6 +1368,8 @@ int main(int argc, char** argv) {
             g_app.cfg.title = argv[++i];
         } else if (std::strcmp(argv[i], "--icon") == 0 && i + 1 < argc) {
             g_app.cfg.icon_path = argv[++i];
+        } else if (std::strcmp(argv[i], "--ctl") == 0 && i + 1 < argc) {
+            g_app.cfg.ctl_script = argv[++i];
         }
     }
     if (do_self_test) return run_self_test(false);
@@ -1188,7 +1389,7 @@ int main(int argc, char** argv) {
     g_app.pinned = g_app.cfg.start_pinned;
     g_app.window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     gtk_window_set_title(reinterpret_cast<GtkWindow*>(g_app.window), g_app.cfg.title.c_str());
-    gtk_window_set_default_size(reinterpret_cast<GtkWindow*>(g_app.window), 640, 660);
+    gtk_window_set_default_size(reinterpret_cast<GtkWindow*>(g_app.window), 660, 690);
     gtk_window_set_role(reinterpret_cast<GtkWindow*>(g_app.window), "gp102-race");
     apply_window_icon(g_app.window, g_app.cfg.icon_path);
     if (g_app.pinned) {
@@ -1227,6 +1428,36 @@ int main(int argc, char** argv) {
     gtk_box_pack_end(reinterpret_cast<GtkBox*>(top), g_app.theme_btn, 0, 0, 0);
     gtk_box_pack_end(reinterpret_cast<GtkBox*>(top), g_app.pin_btn, 0, 0, 0);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(root), top, 0, 1, 0);
+
+    // Server Mode / Vision Pull-Down Options Strip
+    GtkWidget* mode_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    gtk_style_context_add_class(gtk_widget_get_style_context(mode_row), "mode-strip");
+    GtkWidget* mode_lbl = gtk_label_new("Mode:");
+    g_app.mode_combo = gtk_combo_box_text_new();
+    for (int i = 0; i < kNumServerModes; ++i) {
+        gtk_combo_box_text_append(
+            reinterpret_cast<GtkComboBoxText*>(g_app.mode_combo),
+            kServerModes[i].id,
+            kServerModes[i].label);
+    }
+    gtk_combo_box_set_active(reinterpret_cast<GtkComboBox*>(g_app.mode_combo), 0);
+    g_app.apply_mode_btn = gtk_button_new_with_label("⚡ Apply");
+    g_signal_connect_data(g_app.apply_mode_btn, "clicked",
+                          reinterpret_cast<void*>(on_apply_mode_clicked), nullptr, nullptr, 0);
+    g_app.resolved_ctl = resolve_ctl_script(g_app.cfg);
+    if (g_app.resolved_ctl.empty()) {
+        gtk_widget_set_sensitive(g_app.mode_combo, 0);
+        gtk_widget_set_sensitive(g_app.apply_mode_btn, 0);
+        gtk_widget_set_tooltip_text(g_app.mode_combo, "Pass --ctl <script> or run locally to switch server profiles.");
+        gtk_widget_set_tooltip_text(g_app.apply_mode_btn, "Pass --ctl <script> or run locally to switch server profiles.");
+    } else {
+        gtk_widget_set_tooltip_text(g_app.mode_combo, "Choose 2x 24GB or 2x 1080 Ti GPU/CPU Vision profile and click Apply.");
+        gtk_widget_set_tooltip_text(g_app.apply_mode_btn, "Switch server GPU/Vision profile (restarts local sFNX server).");
+    }
+    gtk_box_pack_start(reinterpret_cast<GtkBox*>(mode_row), mode_lbl, 0, 0, 0);
+    gtk_box_pack_start(reinterpret_cast<GtkBox*>(mode_row), g_app.mode_combo, 1, 1, 0);
+    gtk_box_pack_start(reinterpret_cast<GtkBox*>(mode_row), g_app.apply_mode_btn, 0, 0, 0);
+    gtk_box_pack_start(reinterpret_cast<GtkBox*>(root), mode_row, 0, 1, 0);
 
     // Notebook: [ 💬 Chat ] [ ⚙️ System Prompt ] [ 📖 Guide ]
     GtkWidget* nb = gtk_notebook_new();

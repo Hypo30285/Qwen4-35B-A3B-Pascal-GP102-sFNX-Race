@@ -27,7 +27,8 @@ race-gui: $(RACE_GUI_BIN)
 
 $(RACE_GUI_BIN): sfnx_gui.cpp mini_json.hpp
 	mkdir -p ../bin
-	$(CXX) $(CXXFLAGS) sfnx_gui.cpp $(GTK3_LIBS) -o $(RACE_GUI_BIN)
+	$(CXX) $(CXXFLAGS) sfnx_gui.cpp $(GTK3_LIBS) -o $(RACE_GUI_BIN).tmp
+	mv -f $(RACE_GUI_BIN).tmp $(RACE_GUI_BIN)
 
 install: $(RACE_GUI_BIN)
 	mkdir -p $(PREFIX)/bin
