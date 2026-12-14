@@ -4,7 +4,8 @@
 
 **Pascal `GP102` Die-Optimized (`sm_61`, Zero Tensor Cores) Multi-GPU Tensor-Parallel (`2 / 4 / 8` GPUs) Inference Engine for NVIDIA Quadro P6000, Tesla P40, GTX 1080 Ti & Titan Xp — with Built-In Multi-Client Browser UI, OpenAI/Anthropic APIs, and Optional Native Linux GTK3 GUI.**
 
-- **Pascal `GP102` Audited Pure `Q8_0` + `DFlash2` Weights (Hugging Face):** [Beer-Gut-Boomer/Qwen4-35B-A3B-Uncensored-Q8_0-Pascal-GP102-GGUF](https://huggingface.co/Beer-Gut-Boomer/Qwen4-35B-A3B-Uncensored-Q8_0-Pascal-GP102-GGUF) (`100%` `Q8_0` + `F32`, zero `BF16`/`FP16`/`IQ*`, includes matching `DFlash2-Q8_0` drafter & `SHA256SUMS`)
+- **Pascal `GP102` Audited Pure `Q8_0` + `DFlash2` Weights (Hugging Face):** [Beer-Gut-Boomer/Qwen4-35B-A3B-Uncensored-Q8_0-Pascal-GP102-GGUF](https://huggingface.co/Beer-Gut-Boomer/Qwen4-35B-A3B-Uncensored-Q8_0-Pascal-GP102-GGUF) (`100%` `Q8_0` + `F32`, zero `BF16`/`FP16`/`IQ*`, includes `DFlash2-Q8_0`, `mmproj`, & `SHA256SUMS`)
+- **Pascal `GP102` Audited `Q4_K` + `DFlash2` Weights (Hugging Face, `2× 1080 Ti` & `+15 GiB` Free VRAM):** [Beer-Gut-Boomer/Qwen4-35B-A3B-Uncensored-Q4_K-Pascal-GP102-GGUF](https://huggingface.co/Beer-Gut-Boomer/Qwen4-35B-A3B-Uncensored-Q4_K-Pascal-GP102-GGUF) (`912/912` tensors audited: `123 Q4_K` routed MoE + `431 Q8_0` + `358 F32`, includes `DFlash2-Q8_0`, `mmproj`, & `SHA256SUMS`)
 - **Full Multi-GPU & Multi-Client Guide:** [docs/MULTI_GPU_AND_MULTI_CLIENT_GUIDE.md](docs/MULTI_GPU_AND_MULTI_CLIENT_GUIDE.md)
 - **Vision & Agentic Tool Harnesses (`OpenCode` / `Claude Code` / MCP):** [docs/AGENT_HARNESS_AND_VISION_GUIDE.md](docs/AGENT_HARNESS_AND_VISION_GUIDE.md)
 - **Complete Benchmark & Engineering Dossier:** [docs/QWEN4_35B_SFNX_DFLASH2_Z420_DOSSIER.md](docs/QWEN4_35B_SFNX_DFLASH2_Z420_DOSSIER.md)
@@ -140,12 +141,18 @@ FNX_NCARD=8 ./build_race.sh
 ./build_race.sh --with-gui
 ```
 
-### 2. Download the Pascal `GP102` Pure `Q8_0` + `DFlash2` Weights & Run the Race Server
-Download the pre-audited Pascal `sm_61`-clean pure `Q8_0` + `F32` weights (`57 GB` main shards + `412 MB` `DFlash2-Q8_0` drafter; zero `BF16`/`FP16`/`IQ*`) directly from Hugging Face:
+### 2. Download Pascal `GP102` Weights (`Q8_0` or `Q4_K`) + `DFlash2` & Run the Race Server
+Download either the full-precision **`Q8_0`** (`57 GB`) or low-VRAM **`Q4_K`** (`41 GB`, required for `2× GTX 1080 Ti` & concurrent Worker Bees) Pascal `sm_61`-audited weights + `DFlash2-Q8_0` drafter + `mmproj` directly from Hugging Face:
 ```bash
+# Option A: Full Pure Q8_0 + F32 (2x P6000 / 2x P40 / 4x 1080 Ti)
 hf download Beer-Gut-Boomer/Qwen4-35B-A3B-Uncensored-Q8_0-Pascal-GP102-GGUF \
   --local-dir models/Qwen4-35B-A3B-Uncensored-Q8_0-Z420
 (cd models/Qwen4-35B-A3B-Uncensored-Q8_0-Z420 && sha256sum -c SHA256SUMS)
+
+# Option B: Audited Q4_K Routed MoE + Q8_0/F32 (2x GTX 1080 Ti / +15 GiB Free on P6000)
+hf download Beer-Gut-Boomer/Qwen4-35B-A3B-Uncensored-Q4_K-Pascal-GP102-GGUF \
+  --local-dir models/Qwen4-35B-A3B-Uncensored-Q4_K-Z420
+(cd models/Qwen4-35B-A3B-Uncensored-Q4_K-Z420 && sha256sum -c SHA256SUMS)
 ```
 
 Then install the Python runtime dependencies (`regex`, `jinja2`, `psutil`) and start the multi-GPU Race server (with built-in Browser UI + OpenAI/Anthropic APIs):
