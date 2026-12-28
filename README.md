@@ -8,6 +8,7 @@
 - **Pascal `GP102` Audited `Q4_K` + `DFlash2` Weights (Hugging Face, `2× 1080 Ti` & `+15 GiB` Free VRAM):** [Beer-Gut-Boomer/Qwen4-35B-A3B-Uncensored-Q4_K-Pascal-GP102-GGUF](https://huggingface.co/Beer-Gut-Boomer/Qwen4-35B-A3B-Uncensored-Q4_K-Pascal-GP102-GGUF) (`912/912` tensors audited: `123 Q4_K` routed MoE + `431 Q8_0` + `358 F32`, includes `DFlash2-Q8_0`, `mmproj`, & `SHA256SUMS`)
 - **Full Multi-GPU & Multi-Client Guide:** [docs/MULTI_GPU_AND_MULTI_CLIENT_GUIDE.md](docs/MULTI_GPU_AND_MULTI_CLIENT_GUIDE.md)
 - **Vision & Agentic Tool Harnesses (`OpenCode` / `Claude Code` / MCP):** [docs/AGENT_HARNESS_AND_VISION_GUIDE.md](docs/AGENT_HARNESS_AND_VISION_GUIDE.md)
+- **Cold-Engram (`Q4_1` / `FNX_NGRAM=disk`) & REAP Guide:** [docs/QWEN4_ENGRAM_AND_REAP_GUIDE.md](docs/QWEN4_ENGRAM_AND_REAP_GUIDE.md)
 - **Complete Benchmark & Engineering Dossier:** [docs/QWEN4_35B_SFNX_DFLASH2_Z420_DOSSIER.md](docs/QWEN4_35B_SFNX_DFLASH2_Z420_DOSSIER.md)
 - **Upstream Credit:** Derived from **[johnfink8/sfnx](https://github.com/johnfink8/sfnx)** (base commit `9808733`). Full credit for the core `sFNX` tensor-parallel engine, PCIe BAR1 P2P store ring (`k_ring3`), CUDA-graphed Gated DeltaNet + GQA hybrid trunk, continuous multi-slot batching scheduler, and `front/` OpenAI/Anthropic + Browser UI server belongs to **John Fink (`@johnfink8`)**. All Pascal `GP102` (`sm_61`) Split-`Q8S` and native `Q4_K` `__dp4a` MoE kernels (`gu_q4k_launch` + `dn_q4k_launch`), `__dp4a` prefill GEMMs, `DFlash2` `TP=2` speculative engine, Intel Ivy Bridge (Xeon v2+) host adaptations, and optional native GTK3 desktop GUI were built and verified on Dual Quadro P6000 hardware.
 
@@ -29,7 +30,7 @@ Specifically engineered for the **Pascal `GP102`** silicon (`sm_61`, native INT8
 ### 2. Intel Ivy Bridge (Xeon E5 v2) & Newer CPUs — NO `AVX2`, `FMA3`, `BMI2`, or `AVX-512`
 - Compiled strictly with `-march=ivybridge -mtune=ivybridge -mavx -msse4.2 -mf16c -mno-avx2 -mno-fma` (and `-DGGML_AVX2=OFF -DGGML_FMA=OFF -DGGML_AVX512=OFF -DGGML_BMI2=OFF`).
 - Runs cleanly on **Intel Xeon E5-26xx v2 (Ivy Bridge-EP, 2013)** and **every newer x86-64 CPU** (Haswell/Broadwell/Skylake/Xeon Scalable/AMD Zen) with **`0` `AVX2`, `FMA3`, `BMI2`, or `AVX-512` instructions** verified by `objdump -d`.
-- **System RAM:** `Qwen4-35B-A3B` pure `Q8_0` (`~57 GB` GGUF on disk) keeps `22.3 GB` of embedding/PLE tables in host RAM (`FNX_NGRAM=ram`, zero VRAM) and places `36.7 GB` of active weights + `~160 MiB/card` `DFlash2` across GPUs — recommend `>= 32 GB` RAM (`>= 64 GB` ideal, or `FNX_NGRAM=disk` on NVMe).
+- **System RAM & Linear `Q4_1` Engram Streaming:** `Qwen4-35B-A3B` pure `Q8_0` (`~57 GB` GGUF on disk) keeps `22.3 GB` of embedding/PLE tables in host RAM (`FNX_NGRAM=ram`, zero VRAM) and places `36.7 GB` of active weights + `~160 MiB/card` `DFlash2` across GPUs — recommend `>= 32 GB` RAM (`>= 64 GB` ideal). `sFNX` natively supports **linear 4-bit `T_Q4_1` `per_layer_token_embd.weight` (`80 B/row`, `20.27 -> 11.92 GiB`, `-41.2%`, zero LUT)** alongside `Q8_0` and `IQ4_NL`, plus **`FNX_NGRAM=disk` + `FNX_ENGRAM_GGUF`** NVMe `O_DIRECT` streaming (`~1 GiB` host RAM, `0%` accuracy loss; see [docs/QWEN4_ENGRAM_AND_REAP_GUIDE.md](docs/QWEN4_ENGRAM_AND_REAP_GUIDE.md)).
 
 ---
 
@@ -277,7 +278,7 @@ python3 bench/coding_eval_v1_repair.py \
 | `serve/sfnx-qwen4-35b-*race-*.json`, `serve/*-2x1080ti.json`, `serve/race_ctl.sh` | Portable `2× 24GB` (`Q8_0`/`Q4_K`/CPU & GPU Vision), `--batch 4`, `2× GTX 1080 Ti` (`Text`/CPU & GPU Vision) configs & profile switcher |
 | `data/expert-routes-qwen4-35b.bin`, `tools/vram_balloon.cu` | Bundled `40×256` `Qwen4-35B` expert route tallies (`81,920` B) & CUDA VRAM-balloon simulator |
 | `docs/brand/gp102_race_banner.png`, `docs/brand/gp102_race_icon.png` | Custom Pascal `GP102` Dual-Die Race Engine hero banner & `512×512` desktop app icon |
-| `docs/MULTI_GPU_AND_MULTI_CLIENT_GUIDE.md`, `docs/AGENT_HARNESS_AND_VISION_GUIDE.md` | GP102 sizing, multi-client setup, zero-VRAM Vision & agentic harness guide (`OpenCode` / `Claude Code`) |
+| `docs/MULTI_GPU_AND_MULTI_CLIENT_GUIDE.md`, `docs/AGENT_HARNESS_AND_VISION_GUIDE.md`, `docs/QWEN4_ENGRAM_AND_REAP_GUIDE.md` | GP102 sizing, multi-client setup, zero-VRAM Vision, `Q4_1`/NVMe Cold-Engram & REAP guide |
 | `docs/QWEN4_35B_SFNX_DFLASH2_Z420_DOSSIER.md` | Full engineering dossier, kernel telemetry & benchmark methodology |
 | `bench/coding_eval_v1.py`, `bench/coding_eval_v1_repair.py`, `bench/accuracy_harness.py`, `bench/livecodebench_eval.py`, `bench/aime2024_eval.py` | Execution-verified coding (`N=20` Python/C++17 + `<=2` self-repair), LiveCodeBench `v5_v6`, and AIME 2024 benchmark harnesses |
 | `results/` | Raw reproducible benchmark JSONs (`coding_eval_v1`, `AIME 2024 Q8_0/Q4_K`, `LiveCodeBench v5_v6`, `2× 1080 Ti VRAM sim`) |

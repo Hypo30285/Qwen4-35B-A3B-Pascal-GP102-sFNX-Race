@@ -931,6 +931,18 @@ void Engine::ple_dequant(int p0, int T, const std::function<int(int)>& tok_at_ce
                     for (int j = 0; j < 32; ++j) dst[j] = d * (float) (int8_t) src[b * 34 + 2 + j];
                     continue;
                 }
+                if (pt.type == T_Q4_1) {
+                    uint16_t mh;
+                    std::memcpy(&dh, src + b * 20, 2);
+                    std::memcpy(&mh, src + b * 20 + 2, 2);
+                    const float d = h2f(dh), m = h2f(mh);
+                    const uint8_t* qs = src + b * 20 + 4;
+                    for (int j = 0; j < 16; ++j) {
+                        dst[j]      = d * (float) (qs[j] & 15) + m;
+                        dst[j + 16] = d * (float) (qs[j] >> 4) + m;
+                    }
+                    continue;
+                }
                 std::memcpy(&dh, src + b * 18, 2);   // IQ4_NL
                 const float d = h2f(dh);
                 const uint8_t* qs = src + b * 18 + 2;

@@ -63,7 +63,7 @@ MAKEFLAGS += --no-builtin-rules
 build: bin/sfnx bin/sfnx-vision
 # test-bin needs -DFNX_Q4_35B too
 test-bin: bin/fnx_run bin/batch_test bin/cache_test bin/sample_test bin/gguf_test bin/topk_test bin/sfnx_input_test bin/batch_plan_test \
-          bin/stage_test bin/pf_ring_plan_test bin/rope_test bin/card_check_test bin/ple_test $(if $(filter 0,$(FNX_27B)),bin/test_kq_avx1,)
+          bin/stage_test bin/pf_ring_plan_test bin/rope_test bin/card_check_test bin/ple_test bin/ple_q4_1_test $(if $(filter 0,$(FNX_27B)),bin/test_kq_avx1,)
 CONFIG ?= serve/sfnx.json
 # The config is checked as the front end checks it before loading anything (front.check_config), so a config it would
 # refuse stops the install rather than a boot; what needs the model (the context against its trained length) the engine
@@ -142,6 +142,8 @@ bin/gguf_test: tools/gguf_test.cpp src/gguf.cpp src/gguf.hpp src/rope_gguf.hpp b
 	mkdir -p bin && $(HOSTCXX) -O2 -std=c++17 $(HOST_ISA) -pthread -DFNX_27B=$(FNX_27B) -DFNX_Q4_35B=$(FNX_Q4_35B) -o $@ tools/gguf_test.cpp src/gguf.cpp
 bin/ple_test: tools/ple_test.cpp tools/ref_tokens.hpp src/ple_io.cpp src/ple_io.hpp src/env.hpp src/gguf.cpp src/gguf.hpp build/model
 	mkdir -p bin && $(HOSTCXX) -O2 -std=c++17 $(HOST_ISA) -pthread -Wall -pthread -DFNX_27B=$(FNX_27B) -DFNX_Q4_35B=$(FNX_Q4_35B) -o $@ tools/ple_test.cpp src/ple_io.cpp src/gguf.cpp
+bin/ple_q4_1_test: tools/ple_q4_1_test.cpp src/ple_io.cpp src/ple_io.hpp src/env.hpp src/gguf.cpp src/gguf.hpp build/model
+	mkdir -p bin && $(HOSTCXX) -O2 -std=c++17 $(HOST_ISA) -pthread -Wall -DFNX_27B=$(FNX_27B) -DFNX_Q4_35B=$(FNX_Q4_35B) -o $@ tools/ple_q4_1_test.cpp src/ple_io.cpp src/gguf.cpp
 bin/stage_test: tools/stage_test.cpp src/gguf.cpp src/gguf.hpp build/model
 	mkdir -p bin && $(HOSTCXX) -O2 -std=c++17 $(HOST_ISA) -pthread -DFNX_27B=$(FNX_27B) -DFNX_Q4_35B=$(FNX_Q4_35B) -o $@ tools/stage_test.cpp src/gguf.cpp -lpthread
 bin/sfnx_input_test: tools/sfnx_input_test.cpp tools/sfnx_input.hpp
