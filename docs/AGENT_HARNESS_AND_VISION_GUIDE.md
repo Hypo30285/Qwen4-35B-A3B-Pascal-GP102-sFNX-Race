@@ -116,3 +116,14 @@ Because `front.server` launches `bin/sfnx-vision` **before** `bin/sfnx` initiali
   - Prompt: `"Describe the colors and main objects shown in this icon in one concise sentence."`
   - Latency: **`5.46 s` total** (`296` prompt tokens -> `52` output tokens in `653 ms`, `79.6 tok/s`, `EDAC CE=0`)
   - Output: *"This icon features two glowing microprocessor chips—one emitting green light on the left and the other blue on the right—connected by a luminous infinity symbol, all set against a dark circuit-board background within a rounded square frame that transitions from green to cyan."*
+
+---
+
+## 3. Live Agent Bus Sidecar & Pop-Out Viewer (`sfnx-gui`)
+
+Because `bin/sfnx-gui` keeps its own client-local chat buffer, external agent/harness exchanges (such as MCP worker calls, OpenCode/Hermes sessions, or 2-way agent bus traffic logged to `$XDG_DATA_HOME/z420_agent_bus/bus.jsonl`) do not clutter your interactive chat box by default. To watch and participate in them directly from the desktop GUI:
+
+1. **Inline Sidecar Pane (`📡 Sidecar`):** Click **`📡 Sidecar`** in the top bar to expand the right-hand split pane (`GtkPaned`) and stream JSONL envelopes with color-coded agent badges. Click **`📡 Hide Sidecar`** to collapse back to compact size.
+2. **Pop-Out Viewer Window (`🪟 Pop Out`):** Click **`🪟 Pop Out`** in the header strip (or inside the sidecar) to open a separate resizable window — ideal for a second monitor. Closing the pop-out window hides it cleanly without stopping chat; **`⬅ Dock`** switches back to the inline sidecar.
+3. **Filters, `O(1)` Polling & Bus Composer:** Filter by **`All Messages`**, **`2-Way (q4r/antigravity)`**, or **`Latest 15`**. The viewer checks `stat()` mtime/size every `1000 ms` only while visible (`0` idle disk reads when hidden), and the bottom **`📨 Post`** bar writes `flock`-guarded JSONL envelopes directly onto the shared bus.
+4. **Custom Path:** Override the default bus path with `--bus-file <path>` or `SFNX_AGENT_BUS_PATH`.

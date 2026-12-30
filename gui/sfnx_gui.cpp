@@ -29,6 +29,7 @@
 #include <signal.h>
 #include <sstream>
 #include <string>
+#include <sys/file.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/types.h>
@@ -59,6 +60,7 @@ typedef struct _GtkWidget GtkWidget;
 typedef struct _GtkWindow GtkWindow;
 typedef struct _GtkContainer GtkContainer;
 typedef struct _GtkBox GtkBox;
+typedef struct _GtkPaned GtkPaned;
 typedef struct _GtkNotebook GtkNotebook;
 typedef struct _GtkTextView GtkTextView;
 typedef struct _GtkTextBuffer GtkTextBuffer;
@@ -67,6 +69,7 @@ typedef struct _GtkComboBoxText GtkComboBoxText;
 typedef struct _GtkComboBox GtkComboBox;
 typedef struct _GtkToggleButton GtkToggleButton;
 typedef struct _GtkButton GtkButton;
+typedef struct _GtkEntry GtkEntry;
 typedef struct _GtkLabel GtkLabel;
 typedef struct _GtkScrolledWindow GtkScrolledWindow;
 typedef struct _GtkCssProvider GtkCssProvider;
@@ -113,6 +116,9 @@ void gtk_main_quit(void);
 GtkWidget* gtk_window_new(int type);
 void gtk_window_set_title(GtkWindow* window, const char* title);
 void gtk_window_set_default_size(GtkWindow* window, int width, int height);
+void gtk_window_get_size(GtkWindow* window, int* width, int* height);
+void gtk_window_resize(GtkWindow* window, int width, int height);
+void gtk_window_present(GtkWindow* window);
 void gtk_window_set_keep_above(GtkWindow* window, gboolean setting);
 void gtk_window_stick(GtkWindow* window);
 void gtk_window_unstick(GtkWindow* window);
@@ -122,6 +128,11 @@ gboolean gtk_window_set_icon_from_file(GtkWindow* window, const char* filename, 
 GtkWidget* gtk_box_new(int orientation, int spacing);
 void gtk_box_pack_start(GtkBox* box, GtkWidget* child, gboolean expand, gboolean fill, guint padding);
 void gtk_box_pack_end(GtkBox* box, GtkWidget* child, gboolean expand, gboolean fill, guint padding);
+
+GtkWidget* gtk_paned_new(int orientation);
+void gtk_paned_pack1(GtkPaned* paned, GtkWidget* child, gboolean resize, gboolean shrink);
+void gtk_paned_pack2(GtkPaned* paned, GtkWidget* child, gboolean resize, gboolean shrink);
+void gtk_paned_set_position(GtkPaned* paned, int position);
 
 void gtk_container_add(GtkContainer* container, GtkWidget* widget);
 void gtk_container_set_border_width(GtkContainer* container, guint border_width);
@@ -135,6 +146,11 @@ void gtk_label_set_xalign(GtkLabel* label, float xalign);
 
 GtkWidget* gtk_button_new_with_label(const char* label);
 void gtk_button_set_label(GtkButton* button, const char* label);
+
+GtkWidget* gtk_entry_new(void);
+const char* gtk_entry_get_text(GtkEntry* entry);
+void gtk_entry_set_text(GtkEntry* entry, const char* text);
+void gtk_entry_set_placeholder_text(GtkEntry* entry, const char* text);
 
 GtkWidget* gtk_check_button_new_with_label(const char* label);
 void gtk_toggle_button_set_active(GtkToggleButton* toggle_button, gboolean is_active);
@@ -169,6 +185,9 @@ void gtk_text_buffer_move_mark(GtkTextBuffer* buffer, GtkTextMark* mark, const G
 void gtk_text_view_scroll_mark_onscreen(GtkTextView* text_view, GtkTextMark* mark);
 
 void gtk_widget_show_all(GtkWidget* widget);
+void gtk_widget_show(GtkWidget* widget);
+void gtk_widget_hide(GtkWidget* widget);
+gboolean gtk_widget_get_visible(GtkWidget* widget);
 void gtk_widget_set_sensitive(GtkWidget* widget, gboolean sensitive);
 void gtk_widget_set_size_request(GtkWidget* widget, int width, int height);
 void gtk_widget_set_tooltip_text(GtkWidget* widget, const char* text);
@@ -294,9 +313,21 @@ static const char* kQuickGuide = R"GUIDE(⚡ sFNX PASCAL GP102 RACE — PORTABLE
 • Shift+Enter  : Insert newline
 • CLI flags    : sfnx-gui [--host 127.0.0.1] [--port 8099]
                           [--model auto|<id>] [--title "..."]
-                          [--icon <path>] [--ctl <script>] [--no-pin]
+                          [--icon <path>] [--ctl <script>]
+                          [--bus-file <path>] [--no-pin]
                           [--api-key <key>]
 • Local notes  : Saved in ~/.local/share/sfnx-gui/ (or $XDG_DATA_HOME)
+
+5. LIVE AGENT BUS SIDECAR & POP-OUT VIEWER
+───────────────────────────────────────────────────────────────
+• Click 📡 Sidecar in the header strip to toggle the inline split pane
+  streaming 2-way agent/harness traffic (Antigravity <-> Q4R, OpenCode,
+  Hermes, Bob) from z420_agent_bus/bus.jsonl with O(1) stat() polling.
+• Click 🪟 Pop Out to open an independent resizable viewer window
+  (ideal for a second monitor; closing hides instead of quitting).
+• Filter by 2-Way (q4r/antigravity), Latest 15, or All Messages, and
+  use the bottom composer to post flock-safe messages onto the Bus.
+• Override bus path via --bus-file PATH or SFNX_AGENT_BUS_PATH.
 )GUIDE";
 
 // -----------------------------------------------------------------------------
@@ -310,7 +341,29 @@ struct GuiConfig {
     std::string icon_path;
     std::string ctl_script;
     std::string api_key;
+    std::string bus_file;
     bool start_pinned = true;
+};
+
+struct BusEnvelope {
+    long long seq = 0;
+    std::string ts;
+    std::string from;
+    std::string to;
+    std::string kind;
+    std::string thread_id;
+    std::string sender_model;
+    std::string body;
+};
+
+struct BusPaneWidgets {
+    GtkWidget* root_box     = nullptr;
+    GtkWidget* header_label = nullptr;
+    GtkWidget* filter_combo = nullptr;
+    GtkWidget* text_view    = nullptr;
+    GtkTextBuffer* text_buf = nullptr;
+    GtkTextMark* end_mark   = nullptr;
+    GtkWidget* post_entry   = nullptr;
 };
 
 struct ChatMessage {
@@ -347,8 +400,11 @@ struct AppState {
     GuiConfig cfg;
 
     GtkWidget* window           = nullptr;
+    GtkWidget* main_paned       = nullptr;
     GtkWidget* effort_combo     = nullptr;
     GtkWidget* show_think_check = nullptr;
+    GtkWidget* sidecar_btn      = nullptr;
+    GtkWidget* popout_btn       = nullptr;
     GtkWidget* pin_btn          = nullptr;
     GtkWidget* theme_btn        = nullptr;
     GtkWidget* mode_combo       = nullptr;
@@ -364,6 +420,13 @@ struct AppState {
     GtkTextBuffer* sys_buf      = nullptr;
     GtkWidget* status_label     = nullptr;
 
+    BusPaneWidgets sidecar;
+    BusPaneWidgets popout;
+    GtkWidget* popout_win       = nullptr;
+    bool sidecar_visible        = false;
+    int saved_compact_w         = 660;
+    int saved_compact_h         = 690;
+
     std::string resolved_ctl;
     bool pinned                 = true;
     bool dark_theme             = false;
@@ -378,6 +441,11 @@ struct AppState {
     std::string detected_model;
     long long detected_ctx      = 0;
     std::string last_speed_str  = "Ready";
+
+    std::vector<BusEnvelope> bus_msgs;
+    time_t bus_last_mtime       = 0;
+    off_t bus_last_size         = -1;
+    bool bus_ever_loaded        = false;
 };
 
 static AppState g_app;
@@ -1070,16 +1138,450 @@ static void on_pin_clicked(GtkWidget*, gpointer) {
 
 static void on_theme_clicked(GtkWidget*, gpointer) {
     g_app.dark_theme = !g_app.dark_theme;
-    void* ctx = gtk_widget_get_style_context(g_app.window);
-    if (g_app.dark_theme) {
-        gtk_style_context_remove_class(ctx, "race-light");
-        gtk_style_context_add_class(ctx, "race-dark");
-        gtk_button_set_label(reinterpret_cast<GtkButton*>(g_app.theme_btn), "☀️ Light");
-    } else {
-        gtk_style_context_remove_class(ctx, "race-dark");
-        gtk_style_context_add_class(ctx, "race-light");
-        gtk_button_set_label(reinterpret_cast<GtkButton*>(g_app.theme_btn), "🌙 Dark");
+    auto apply_theme = [&](GtkWidget* win) {
+        if (!win) return;
+        void* ctx = gtk_widget_get_style_context(win);
+        if (g_app.dark_theme) {
+            gtk_style_context_remove_class(ctx, "race-light");
+            gtk_style_context_add_class(ctx, "race-dark");
+        } else {
+            gtk_style_context_remove_class(ctx, "race-dark");
+            gtk_style_context_add_class(ctx, "race-light");
+        }
+    };
+    apply_theme(g_app.window);
+    apply_theme(g_app.popout_win);
+    gtk_button_set_label(reinterpret_cast<GtkButton*>(g_app.theme_btn),
+                         g_app.dark_theme ? "☀️ Light" : "🌙 Dark");
+}
+
+// -----------------------------------------------------------------------------
+// Live Agent Bus Reader (O(1) stat() cached) & Dual Sidecar/Pop-Out Viewer
+// -----------------------------------------------------------------------------
+static std::string resolve_bus_path(const GuiConfig& cfg) {
+    if (!cfg.bus_file.empty()) return cfg.bus_file;
+    if (const char* env_p = std::getenv("SFNX_AGENT_BUS_PATH"); env_p && env_p[0] != '\0') {
+        return env_p;
     }
+    if (const char* xdg = std::getenv("XDG_DATA_HOME"); xdg && xdg[0] != '\0') {
+        return std::string(xdg) + "/z420_agent_bus/bus.jsonl";
+    }
+    const char* home = std::getenv("HOME");
+    std::string base = (home && home[0] != '\0') ? std::string(home) : "/tmp";
+    return base + "/.local/share/z420_agent_bus/bus.jsonl";
+}
+
+static bool parse_bus_line(const std::string& line, BusEnvelope& out) {
+    std::string trimmed = trim_ws(line);
+    if (trimmed.empty()) return false;
+    mjson::Value root;
+    if (!mjson::parse(trimmed, root) || !root.is_object()) return false;
+    out = BusEnvelope{};
+    if (const auto* v = root.get("seq")) out.seq = v->as_int(0);
+    if (const auto* v = root.get("ts")) out.ts = v->as_string();
+    if (const auto* v = root.get("from")) out.from = v->as_string();
+    if (const auto* v = root.get("to")) out.to = v->as_string();
+    if (const auto* v = root.get("kind")) out.kind = v->as_string("chat");
+    if (const auto* v = root.get("thread_id")) out.thread_id = v->as_string();
+    if (const auto* v = root.get("sender_model")) out.sender_model = v->as_string();
+    if (const auto* v = root.get("body")) out.body = v->as_string();
+    return !out.from.empty() || !out.body.empty();
+}
+
+static std::string bus_parent_dir(const std::string& path) {
+    size_t pos = path.rfind('/');
+    return (pos == std::string::npos || pos == 0) ? "." : path.substr(0, pos);
+}
+
+static bool refresh_bus_cache(bool force) {
+    const std::string path = resolve_bus_path(g_app.cfg);
+    struct stat st{};
+    if (stat(path.c_str(), &st) != 0) {
+        std::lock_guard<std::mutex> lk(g_app.mu);
+        if (!force && g_app.bus_ever_loaded && g_app.bus_msgs.empty()) return false;
+        g_app.bus_msgs.clear();
+        g_app.bus_last_mtime = 0;
+        g_app.bus_last_size = -1;
+        g_app.bus_ever_loaded = true;
+        return true;
+    }
+    {
+        std::lock_guard<std::mutex> lk(g_app.mu);
+        if (!force && g_app.bus_ever_loaded &&
+            st.st_mtime == g_app.bus_last_mtime &&
+            st.st_size == g_app.bus_last_size) {
+            return false;
+        }
+    }
+
+    std::ifstream in(path);
+    std::vector<BusEnvelope> parsed;
+    std::string line;
+    while (std::getline(in, line)) {
+        BusEnvelope env;
+        if (parse_bus_line(line, env)) {
+            parsed.push_back(std::move(env));
+        }
+    }
+    if (parsed.size() > 80) {
+        parsed.erase(parsed.begin(), parsed.end() - 80);
+    }
+
+    std::lock_guard<std::mutex> lk(g_app.mu);
+    g_app.bus_msgs = std::move(parsed);
+    g_app.bus_last_mtime = st.st_mtime;
+    g_app.bus_last_size = st.st_size;
+    g_app.bus_ever_loaded = true;
+    return true;
+}
+
+static bool append_bus_envelope(const std::string& path,
+                                const std::string& from,
+                                const std::string& to,
+                                const std::string& thread_id,
+                                const std::string& body) {
+    ensure_dir_recursive(bus_parent_dir(path));
+    struct FlockGuard {
+        int fd = -1;
+        explicit FlockGuard(const std::string& lp) {
+            fd = open(lp.c_str(), O_CREAT | O_RDWR, 0644);
+            if (fd >= 0) flock(fd, LOCK_EX);
+        }
+        ~FlockGuard() {
+            if (fd >= 0) {
+                flock(fd, LOCK_UN);
+                close(fd);
+            }
+        }
+    } guard(path + ".lock");
+
+    if (guard.fd < 0) return false;
+
+    long long next_seq = 1;
+    {
+        std::ifstream count_in(path);
+        std::string line;
+        long long lines = 0;
+        while (std::getline(count_in, line)) {
+            if (!trim_ws(line).empty()) ++lines;
+        }
+        next_seq = lines + 1;
+    }
+
+    auto now = std::chrono::system_clock::now();
+    long long epoch_ms = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count();
+    std::time_t now_t = std::chrono::system_clock::to_time_t(now);
+    struct tm tm_now{};
+    localtime_r(&now_t, &tm_now);
+    char ts_buf[32];
+    std::strftime(ts_buf, sizeof(ts_buf), "%Y-%m-%d %H:%M:%S", &tm_now);
+
+    char id_buf[64];
+    std::snprintf(id_buf, sizeof(id_buf), "msg_%lld_%04lld", epoch_ms, next_seq);
+
+    std::string model;
+    {
+        std::lock_guard<std::mutex> lk(g_app.mu);
+        model = !g_app.detected_model.empty() ? g_app.detected_model : "sfnx-gui";
+    }
+
+    std::ofstream out(path, std::ios::app);
+    if (!out.good()) return false;
+    out << "{\"id\":\"" << mjson::escape_string(id_buf) << "\""
+        << ",\"seq\":" << next_seq
+        << ",\"ts\":\"" << ts_buf << "\""
+        << ",\"epoch_ms\":" << epoch_ms
+        << ",\"from\":\"" << mjson::escape_string(from) << "\""
+        << ",\"to\":\"" << mjson::escape_string(to) << "\""
+        << ",\"kind\":\"chat\""
+        << ",\"thread_id\":\"" << mjson::escape_string(thread_id) << "\""
+        << ",\"reply_to\":\"\""
+        << ",\"hop\":0,\"max_hops\":4"
+        << ",\"sender_model\":\"" << mjson::escape_string(model) << "\""
+        << ",\"body\":\"" << mjson::escape_string(body) << "\"}\n";
+    out.flush();
+    return out.good();
+}
+
+static const char* agent_badge_color(const std::string& name) {
+    std::string lo = to_lower_ascii(name);
+    if (lo.find("antigravity") != std::string::npos) return "#1565C0";
+    if (lo.find("q4r") != std::string::npos || lo.find("qwen4") != std::string::npos) return "#2E7D32";
+    if (lo.find("user") != std::string::npos || lo.find("tom") != std::string::npos || lo.find("gui") != std::string::npos) return "#6A1B9A";
+    return "#E65100";
+}
+
+static void render_bus_into(BusPaneWidgets& w) {
+    if (!w.text_buf || !w.text_view) return;
+    std::vector<BusEnvelope> msgs;
+    {
+        std::lock_guard<std::mutex> lk(g_app.mu);
+        msgs = g_app.bus_msgs;
+    }
+
+    int filter_idx = w.filter_combo ? gtk_combo_box_get_active(reinterpret_cast<GtkComboBox*>(w.filter_combo)) : 0;
+    std::vector<BusEnvelope> shown;
+    shown.reserve(msgs.size());
+    for (const auto& m : msgs) {
+        if (filter_idx == 1) {
+            std::string f = to_lower_ascii(m.from);
+            std::string t = to_lower_ascii(m.to);
+            bool two_way = (f == "q4r" || t == "q4r" || f == "antigravity" || t == "antigravity" || f == "sfnx-gui");
+            if (!two_way) continue;
+        }
+        shown.push_back(m);
+    }
+    if (filter_idx == 2 && shown.size() > 15) {
+        shown.erase(shown.begin(), shown.end() - 15);
+    }
+
+    if (w.header_label) {
+        std::string hdr = "📡 Agent Bus: " + std::to_string(shown.size()) + "/" + std::to_string(msgs.size()) + " msgs";
+        gtk_label_set_text(reinterpret_cast<GtkLabel*>(w.header_label), hdr.c_str());
+    }
+
+    gtk_text_buffer_set_text(w.text_buf, "", 0);
+    GtkTextIter end;
+    if (shown.empty()) {
+        std::string p = resolve_bus_path(g_app.cfg);
+        char* ep = g_markup_escape_text(p.empty() ? "n/a" : p.c_str(), -1);
+        std::string empty_markup = std::string("<span size=\"small\"><i>No Agent Bus messages found yet.\nPath: </i><tt>") +
+                                   (ep ? ep : "n/a") + "</tt></span>";
+        if (ep) g_free(ep);
+        gtk_text_buffer_get_end_iter(w.text_buf, &end);
+        gtk_text_buffer_insert_markup(w.text_buf, &end, empty_markup.c_str(), -1);
+        return;
+    }
+
+    std::string markup;
+    markup.reserve(16384);
+    for (const auto& m : shown) {
+        char* ef = g_markup_escape_text(m.from.c_str(), -1);
+        char* et = g_markup_escape_text(m.to.c_str(), -1);
+        char* ets = g_markup_escape_text(m.ts.c_str(), -1);
+        char* ek = g_markup_escape_text(m.kind.c_str(), -1);
+        char* eth = g_markup_escape_text(m.thread_id.c_str(), -1);
+        std::string body = m.body;
+        if (body.size() > 2400) {
+            body.resize(2400);
+            body += "\n...[truncated]";
+        }
+        char* eb = g_markup_escape_text(body.c_str(), -1);
+
+        markup += "<span foreground=\"";
+        markup += agent_badge_color(m.from);
+        markup += "\"><b>[#";
+        markup += std::to_string(m.seq);
+        markup += " ";
+        markup += (ef ? ef : "");
+        markup += " → ";
+        markup += (et ? et : "");
+        markup += "]</b></span> <span foreground=\"#607D8B\" size=\"small\">";
+        markup += (ets ? ets : "");
+        markup += " [";
+        markup += (ek ? ek : "chat");
+        if (eth && eth[0] != '\0') {
+            markup += " · ";
+            markup += eth;
+        }
+        markup += "]</span>\n";
+        markup += (eb ? eb : "");
+        markup += "\n────────────────────────────────────────\n";
+
+        if (ef) g_free(ef);
+        if (et) g_free(et);
+        if (ets) g_free(ets);
+        if (ek) g_free(ek);
+        if (eth) g_free(eth);
+        if (eb) g_free(eb);
+    }
+
+    gtk_text_buffer_get_end_iter(w.text_buf, &end);
+    gtk_text_buffer_insert_markup(w.text_buf, &end, markup.c_str(), -1);
+    gtk_text_buffer_get_end_iter(w.text_buf, &end);
+    gtk_text_buffer_move_mark(w.text_buf, w.end_mark, &end);
+    gtk_text_view_scroll_mark_onscreen(reinterpret_cast<GtkTextView*>(w.text_view), w.end_mark);
+}
+
+static void render_visible_bus_viewers() {
+    if (g_app.sidecar_visible && g_app.sidecar.root_box) {
+        render_bus_into(g_app.sidecar);
+    }
+    if (g_app.popout_win && gtk_widget_get_visible(g_app.popout_win)) {
+        render_bus_into(g_app.popout);
+    }
+}
+
+static void on_bus_refresh_clicked(GtkWidget*, gpointer) {
+    refresh_bus_cache(true);
+    render_visible_bus_viewers();
+}
+
+static void on_bus_filter_changed(GtkWidget*, gpointer) {
+    render_visible_bus_viewers();
+}
+
+static void on_bus_copy_last_clicked(GtkWidget*, gpointer) {
+    std::string last;
+    {
+        std::lock_guard<std::mutex> lk(g_app.mu);
+        if (!g_app.bus_msgs.empty()) last = g_app.bus_msgs.back().body;
+    }
+    if (last.empty()) return;
+    GtkClipboard* cb = gtk_clipboard_get(gdk_atom_intern_static_string("CLIPBOARD"));
+    if (cb) gtk_clipboard_set_text(cb, last.c_str(), -1);
+}
+
+static void on_bus_post_submit(GtkWidget*, gpointer user_data) {
+    auto* w = static_cast<BusPaneWidgets*>(user_data);
+    if (!w || !w->post_entry) return;
+    const char* raw = gtk_entry_get_text(reinterpret_cast<GtkEntry*>(w->post_entry));
+    std::string msg = trim_ws(raw ? raw : "");
+    if (msg.empty()) return;
+    if (append_bus_envelope(resolve_bus_path(g_app.cfg), "sfnx-gui", "q4r", "gui-note", msg)) {
+        gtk_entry_set_text(reinterpret_cast<GtkEntry*>(w->post_entry), "");
+        refresh_bus_cache(true);
+        render_visible_bus_viewers();
+    }
+}
+
+static void on_popout_clicked(GtkWidget*, gpointer);
+
+static void on_toggle_sidecar_clicked(GtkWidget*, gpointer) {
+    if (!g_app.sidecar.root_box || !g_app.window) return;
+    if (!g_app.sidecar_visible) {
+        gtk_window_get_size(reinterpret_cast<GtkWindow*>(g_app.window), &g_app.saved_compact_w, &g_app.saved_compact_h);
+        g_app.sidecar_visible = true;
+        gtk_widget_show(g_app.sidecar.root_box);
+        int cur_h = g_app.saved_compact_h > 400 ? g_app.saved_compact_h : 690;
+        int cur_w = g_app.saved_compact_w > 500 ? g_app.saved_compact_w : 660;
+        if (cur_w < 1080) {
+            gtk_window_resize(reinterpret_cast<GtkWindow*>(g_app.window), 1180, cur_h);
+        }
+        if (g_app.main_paned) {
+            gtk_paned_set_position(reinterpret_cast<GtkPaned*>(g_app.main_paned), 630);
+        }
+        gtk_button_set_label(reinterpret_cast<GtkButton*>(g_app.sidecar_btn), "📡 Hide Sidecar");
+        refresh_bus_cache(true);
+        render_bus_into(g_app.sidecar);
+    } else {
+        g_app.sidecar_visible = false;
+        gtk_widget_hide(g_app.sidecar.root_box);
+        if (g_app.saved_compact_w >= 480 && g_app.saved_compact_h >= 420) {
+            gtk_window_resize(reinterpret_cast<GtkWindow*>(g_app.window), g_app.saved_compact_w, g_app.saved_compact_h);
+        }
+        gtk_button_set_label(reinterpret_cast<GtkButton*>(g_app.sidecar_btn), "📡 Sidecar");
+    }
+}
+
+static void on_dock_from_popout_clicked(GtkWidget*, gpointer) {
+    if (g_app.popout_win) gtk_widget_hide(g_app.popout_win);
+    if (!g_app.sidecar_visible) on_toggle_sidecar_clicked(nullptr, nullptr);
+}
+
+static gboolean on_popout_delete(GtkWidget* win, void*, gpointer) {
+    gtk_widget_hide(win);
+    return 1;
+}
+
+static void apply_window_icon(GtkWidget* window, const std::string& explicit_path);
+
+static GtkWidget* build_bus_viewer_box(BusPaneWidgets& w, bool is_popout) {
+    w.root_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
+    gtk_container_set_border_width(reinterpret_cast<GtkContainer*>(w.root_box), 6);
+    gtk_widget_set_size_request(w.root_box, 420, -1);
+
+    GtkWidget* hdr = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
+    gtk_style_context_add_class(gtk_widget_get_style_context(hdr), "mode-strip");
+    w.header_label = gtk_label_new("📡 Agent Bus");
+    gtk_label_set_xalign(reinterpret_cast<GtkLabel*>(w.header_label), 0.0f);
+
+    w.filter_combo = gtk_combo_box_text_new();
+    gtk_combo_box_text_append(reinterpret_cast<GtkComboBoxText*>(w.filter_combo), "all", "All Messages");
+    gtk_combo_box_text_append(reinterpret_cast<GtkComboBoxText*>(w.filter_combo), "twoway", "2-Way (q4r/antigravity)");
+    gtk_combo_box_text_append(reinterpret_cast<GtkComboBoxText*>(w.filter_combo), "latest", "Latest 15");
+    gtk_combo_box_set_active(reinterpret_cast<GtkComboBox*>(w.filter_combo), 0);
+    g_signal_connect_data(w.filter_combo, "changed", reinterpret_cast<void*>(on_bus_filter_changed), nullptr, nullptr, 0);
+
+    GtkWidget* ref_btn = gtk_button_new_with_label("🔄");
+    gtk_widget_set_tooltip_text(ref_btn, "Reload Agent Bus now");
+    g_signal_connect_data(ref_btn, "clicked", reinterpret_cast<void*>(on_bus_refresh_clicked), nullptr, nullptr, 0);
+
+    GtkWidget* cpy_btn = gtk_button_new_with_label("📋");
+    gtk_widget_set_tooltip_text(cpy_btn, "Copy latest bus message body");
+    g_signal_connect_data(cpy_btn, "clicked", reinterpret_cast<void*>(on_bus_copy_last_clicked), nullptr, nullptr, 0);
+
+    GtkWidget* mode_btn = gtk_button_new_with_label(is_popout ? "⬅ Dock" : "🪟 Pop Out");
+    gtk_widget_set_tooltip_text(mode_btn, is_popout ? "Hide pop-out and show inline sidecar" : "Open independent pop-out viewer window");
+    g_signal_connect_data(mode_btn, "clicked",
+                          reinterpret_cast<void*>(is_popout ? on_dock_from_popout_clicked : on_popout_clicked),
+                          nullptr, nullptr, 0);
+
+    gtk_box_pack_start(reinterpret_cast<GtkBox*>(hdr), w.header_label, 1, 1, 0);
+    gtk_box_pack_start(reinterpret_cast<GtkBox*>(hdr), w.filter_combo, 0, 0, 0);
+    gtk_box_pack_start(reinterpret_cast<GtkBox*>(hdr), ref_btn, 0, 0, 0);
+    gtk_box_pack_start(reinterpret_cast<GtkBox*>(hdr), cpy_btn, 0, 0, 0);
+    gtk_box_pack_start(reinterpret_cast<GtkBox*>(hdr), mode_btn, 0, 0, 0);
+    gtk_box_pack_start(reinterpret_cast<GtkBox*>(w.root_box), hdr, 0, 1, 0);
+
+    GtkWidget* sc = gtk_scrolled_window_new(nullptr, nullptr);
+    gtk_scrolled_window_set_policy(reinterpret_cast<GtkScrolledWindow*>(sc),
+                                   GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    w.text_view = gtk_text_view_new();
+    gtk_text_view_set_editable(reinterpret_cast<GtkTextView*>(w.text_view), 0);
+    gtk_text_view_set_cursor_visible(reinterpret_cast<GtkTextView*>(w.text_view), 0);
+    gtk_text_view_set_wrap_mode(reinterpret_cast<GtkTextView*>(w.text_view), GTK_WRAP_WORD_CHAR);
+    gtk_text_view_set_left_margin(reinterpret_cast<GtkTextView*>(w.text_view), 6);
+    gtk_text_view_set_right_margin(reinterpret_cast<GtkTextView*>(w.text_view), 6);
+    gtk_style_context_add_class(gtk_widget_get_style_context(w.text_view), "guide-view");
+    w.text_buf = gtk_text_view_get_buffer(reinterpret_cast<GtkTextView*>(w.text_view));
+    GtkTextIter eit;
+    gtk_text_buffer_get_end_iter(w.text_buf, &eit);
+    w.end_mark = gtk_text_buffer_create_mark(w.text_buf, "bus_end", &eit, 0);
+    gtk_container_add(reinterpret_cast<GtkContainer*>(sc), w.text_view);
+    gtk_box_pack_start(reinterpret_cast<GtkBox*>(w.root_box), sc, 1, 1, 0);
+
+    GtkWidget* post_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
+    w.post_entry = gtk_entry_new();
+    gtk_entry_set_placeholder_text(reinterpret_cast<GtkEntry*>(w.post_entry), "Post note to Agent Bus (Enter to send)...");
+    g_signal_connect_data(w.post_entry, "activate", reinterpret_cast<void*>(on_bus_post_submit), &w, nullptr, 0);
+    GtkWidget* post_btn = gtk_button_new_with_label("📨 Post");
+    g_signal_connect_data(post_btn, "clicked", reinterpret_cast<void*>(on_bus_post_submit), &w, nullptr, 0);
+    gtk_box_pack_start(reinterpret_cast<GtkBox*>(post_row), w.post_entry, 1, 1, 0);
+    gtk_box_pack_start(reinterpret_cast<GtkBox*>(post_row), post_btn, 0, 0, 0);
+    gtk_box_pack_start(reinterpret_cast<GtkBox*>(w.root_box), post_row, 0, 1, 0);
+
+    return w.root_box;
+}
+
+static void on_popout_clicked(GtkWidget*, gpointer) {
+    if (!g_app.popout_win) {
+        g_app.popout_win = gtk_window_new(GTK_WINDOW_TOPLEVEL);
+        gtk_window_set_title(reinterpret_cast<GtkWindow*>(g_app.popout_win), "📡 Agent Bus Viewer — sFNX Race");
+        gtk_window_set_default_size(reinterpret_cast<GtkWindow*>(g_app.popout_win), 680, 720);
+        gtk_window_set_role(reinterpret_cast<GtkWindow*>(g_app.popout_win), "gp102-race-bus");
+        apply_window_icon(g_app.popout_win, g_app.cfg.icon_path);
+        gtk_style_context_add_class(gtk_widget_get_style_context(g_app.popout_win),
+                                    g_app.dark_theme ? "race-dark" : "race-light");
+        g_signal_connect_data(g_app.popout_win, "delete-event",
+                              reinterpret_cast<void*>(on_popout_delete), nullptr, nullptr, 0);
+        GtkWidget* box = build_bus_viewer_box(g_app.popout, true);
+        gtk_container_add(reinterpret_cast<GtkContainer*>(g_app.popout_win), box);
+    }
+    gtk_widget_show_all(g_app.popout_win);
+    gtk_window_present(reinterpret_cast<GtkWindow*>(g_app.popout_win));
+    refresh_bus_cache(true);
+    render_bus_into(g_app.popout);
+}
+
+static gboolean on_bus_tick(gpointer) {
+    bool need_sidecar = g_app.sidecar_visible && g_app.sidecar.root_box;
+    bool need_popout = g_app.popout_win && gtk_widget_get_visible(g_app.popout_win);
+    if (!need_sidecar && !need_popout) return 1;
+    if (refresh_bus_cache(false)) {
+        render_visible_bus_viewers();
+    }
+    return 1;
 }
 
 static std::string resolve_ctl_script(const GuiConfig& cfg) {
@@ -1286,6 +1788,18 @@ static int run_self_test(bool live) {
               parsed && hi.images && hi.loaded && hi.max_context == 131072 &&
               kNumServerModes == 7 && has_1080ti_cpu && has_1080ti_gpu);
     }
+    {
+        BusEnvelope env;
+        bool ok = parse_bus_line(
+            R"({"seq":9,"ts":"2026-12-13 19:34:26","from":"q4r","to":"antigravity","kind":"chat","thread_id":"t1","sender_model":"q4","body":"Hello Bus"})",
+            env);
+        GuiConfig tmp_cfg;
+        tmp_cfg.bus_file = "/tmp/custom_bus.jsonl";
+        check("agent bus JSONL parse & bus-file override",
+              ok && env.seq == 9 && env.from == "q4r" && env.to == "antigravity" &&
+              env.thread_id == "t1" && env.body == "Hello Bus" &&
+              resolve_bus_path(tmp_cfg) == "/tmp/custom_bus.jsonl");
+    }
 
     if (live) {
         HealthInfo hi = probe_server_health(g_app.cfg.host, g_app.cfg.port);
@@ -1318,6 +1832,7 @@ static void print_usage(const char* argv0) {
         "  --title TITLE     Window title\n"
         "  --icon PATH       Window icon file (PNG/SVG)\n"
         "  --ctl PATH        Launcher/controller script supporting --switch/--stop\n"
+        "  --bus-file PATH   Override z420_agent_bus/bus.jsonl path\n"
         "  --no-pin          Do not pin window always-on-top at startup\n"
         "  --self-test       Run offline parser/telemetry self-tests\n"
         "  --self-test-live  Run live SSE streaming test against --host:--port\n",
@@ -1370,6 +1885,8 @@ int main(int argc, char** argv) {
             g_app.cfg.icon_path = argv[++i];
         } else if (std::strcmp(argv[i], "--ctl") == 0 && i + 1 < argc) {
             g_app.cfg.ctl_script = argv[++i];
+        } else if (std::strcmp(argv[i], "--bus-file") == 0 && i + 1 < argc) {
+            g_app.cfg.bus_file = argv[++i];
         }
     }
     if (do_self_test) return run_self_test(false);
@@ -1417,6 +1934,14 @@ int main(int argc, char** argv) {
     g_app.show_think_check = gtk_check_button_new_with_label("🧠 Show Think");
     gtk_toggle_button_set_active(reinterpret_cast<GtkToggleButton*>(g_app.show_think_check), 1);
 
+    g_app.sidecar_btn = gtk_button_new_with_label("📡 Sidecar");
+    gtk_widget_set_tooltip_text(g_app.sidecar_btn, "Toggle live Agent Bus sidecar pane");
+    g_signal_connect_data(g_app.sidecar_btn, "clicked", reinterpret_cast<void*>(on_toggle_sidecar_clicked), nullptr, nullptr, 0);
+
+    g_app.popout_btn = gtk_button_new_with_label("🪟 Pop Out");
+    gtk_widget_set_tooltip_text(g_app.popout_btn, "Open Agent Bus viewer in a separate window");
+    g_signal_connect_data(g_app.popout_btn, "clicked", reinterpret_cast<void*>(on_popout_clicked), nullptr, nullptr, 0);
+
     g_app.pin_btn = gtk_button_new_with_label(g_app.pinned ? "📌 Pinned" : "📍 Unpinned");
     g_signal_connect_data(g_app.pin_btn, "clicked", reinterpret_cast<void*>(on_pin_clicked), nullptr, nullptr, 0);
 
@@ -1427,6 +1952,8 @@ int main(int argc, char** argv) {
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(top), g_app.show_think_check, 0, 0, 0);
     gtk_box_pack_end(reinterpret_cast<GtkBox*>(top), g_app.theme_btn, 0, 0, 0);
     gtk_box_pack_end(reinterpret_cast<GtkBox*>(top), g_app.pin_btn, 0, 0, 0);
+    gtk_box_pack_end(reinterpret_cast<GtkBox*>(top), g_app.popout_btn, 0, 0, 0);
+    gtk_box_pack_end(reinterpret_cast<GtkBox*>(top), g_app.sidecar_btn, 0, 0, 0);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(root), top, 0, 1, 0);
 
     // Server Mode / Vision Pull-Down Options Strip
@@ -1459,9 +1986,16 @@ int main(int argc, char** argv) {
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(mode_row), g_app.apply_mode_btn, 0, 0, 0);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(root), mode_row, 0, 1, 0);
 
+    // Main horizontal paned: Left = Notebook, Right = Toggleable Live Agent Bus Sidecar
+    g_app.main_paned = gtk_paned_new(GTK_ORIENTATION_HORIZONTAL);
+    gtk_box_pack_start(reinterpret_cast<GtkBox*>(root), g_app.main_paned, 1, 1, 0);
+
     // Notebook: [ 💬 Chat ] [ ⚙️ System Prompt ] [ 📖 Guide ]
     GtkWidget* nb = gtk_notebook_new();
-    gtk_box_pack_start(reinterpret_cast<GtkBox*>(root), nb, 1, 1, 0);
+    gtk_widget_set_size_request(nb, 480, -1);
+    gtk_paned_pack1(reinterpret_cast<GtkPaned*>(g_app.main_paned), nb, 1, 0);
+    GtkWidget* sidecar_box = build_bus_viewer_box(g_app.sidecar, false);
+    gtk_paned_pack2(reinterpret_cast<GtkPaned*>(g_app.main_paned), sidecar_box, 1, 0);
 
     // Tab 1: Chat
     GtkWidget* chat_tab = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
@@ -1574,10 +2108,12 @@ int main(int argc, char** argv) {
     }
 
     gtk_widget_show_all(g_app.window);
+    if (g_app.sidecar.root_box) gtk_widget_hide(g_app.sidecar.root_box);
     gtk_widget_grab_focus(g_app.input_view);
 
     on_telemetry_tick(nullptr);
     g_timeout_add(2500, on_telemetry_tick, nullptr);
+    g_timeout_add(1000, on_bus_tick, nullptr);
     gtk_main();
     return 0;
 }
